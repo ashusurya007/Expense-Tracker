@@ -1,7 +1,7 @@
 // Network-first for the app page (so an update shows up as soon as you're online), with the
 // cached copy as the offline fallback. Other same-origin files are cache-first.
 // Bump CACHE_NAME whenever the cached file list changes.
-const CACHE_NAME = "expense-tracker-cache-v20";
+const CACHE_NAME = "expense-tracker-cache-v19";
 const FILES_TO_CACHE = ["./", "./index.html", "./manifest.json", "./favicon.ico",
   "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"];
 
