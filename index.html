@@ -624,6 +624,8 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
   .split-line-sub{display:flex;gap:8px;margin-top:7px;}
   .split-line-sub select{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text-muted);font-size:12px;font-family:inherit;}
   .split-rem{font-size:12px;font-weight:700;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+  .spike-pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(255,176,32,.16);color:#FFB020;margin-left:6px;vertical-align:middle;white-space:nowrap;}
+  body.light-theme .spike-pill{background:#FFF1D6;color:#A56300;}
   .split-pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--blue-light);color:var(--blue);margin-left:6px;vertical-align:middle;}
   /* ---- Bulk select in Activity ---- */
   .ae-bulk-bar{position:absolute;left:12px;right:12px;bottom:78px;z-index:25;background:var(--surface);border:1px solid var(--green);border-radius:16px;padding:10px 12px;display:none;flex-direction:column;gap:8px;box-shadow:0 10px 28px rgba(0,0,0,.35);}
@@ -1181,6 +1183,13 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
         <div class="sl-sub" id="settings-budgets-sub">No budgets yet</div>
       </div>
       <div class="sl-chevron">›</div>
+    </div>
+    <div class="settings-link-row" onclick="toggleSpikeAlerts()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleSpikeAlerts();}">
+      <div>
+        <div class="sl-title">Unusual spending alerts</div>
+        <div class="sl-sub" id="spike-sub">On · flags a purchase far above your usual</div>
+      </div>
+      <button type="button" class="tg on" id="tg-spike" role="switch" aria-checked="true" aria-label="Unusual spending alerts" onclick="event.stopPropagation();toggleSpikeAlerts()"><u></u></button>
     </div>
     <div class="settings-link-row" onclick="openLoans()">
       <div>
@@ -3482,6 +3491,7 @@ function saveExpense(){
     expenses.unshift(record);
   }
   sortExpenses();
+  const spike = applySpikeFlag(record);
   if(record.tagId && !tagIsArchived(record.tagId)) lastTagByCategory[record.category] = record.tagId;
   persist();
   editingIndex = null;
@@ -3519,6 +3529,7 @@ function saveExpense(){
   goto(addReturnTo);
   const parts = [];
   if(budgetMsg) parts.push(budgetMsg);
+  if(spike && (wasNewEntry || !prevForBudget || prevForBudget.amount !== record.amount)) parts.push(spikeText(record, spike)); // not again for an edit that did not touch the amount
   if(quickToast) parts.push(quickToast[0] + ' — ' + quickToast[1]);
   if(repeatMsg) parts.push(repeatMsg);
   if(addReturnTo === 'home') showSavedToast(record, wasNewEntry, parts); // Home has no list any more, so confirm the save
@@ -4211,12 +4222,50 @@ function budgetSuggestions(now, buf){
     if(!selectableCategories.includes(cat)) return;
     const vals = usable.map(i => Math.max(0, per[cat][i])), active = vals.filter(v => v > 0).length;
     if(!vals.length || active < Math.ceil(vals.length / 2)) return; // not a regular habit, so no budget suggested
-    const sorted = vals.slice().sort((a, b) => a - b), mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; // the middle month, so one spike doesn't inflate it
+    const sorted = vals.slice().sort((a, b) => a - b), mid = medianOfSorted(sorted); // the middle month, so one spike doesn't inflate it
     const fixed = FIXED_CATEGORIES.has(cat), suggested = roundUp(fixed ? mid : mid * (1 + buf / 100));
     if(suggested > 0) rows.push({cat, vals, base: mid, suggested, fixed, existing: budgets[cat] != null ? budgets[cat] : null});
   });
   rows.sort((a, b) => b.suggested - a.suggested);
   return {rows, monthsUsed: usable.length, labels: usable.map(i => new Date(months[i].start).toLocaleString('en-IN', {month: 'short'}))};
+}
+// ---- Unusual-spend alert: one purchase far above what you normally spend in that category ----
+// Same idea as the budget suggestions above: use the middle (median) value so one big purchase can't distort "normal".
+function medianOfSorted(sorted){
+  return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+}
+const SPIKE_KEY = 'expense_tracker_spike_alerts_v1';   // per device; on unless set to '0'
+const SPIKE_WINDOW_DAYS = 180, SPIKE_MIN_PURCHASES = 6, SPIKE_FACTOR = 3, SPIKE_MIN_EXTRA = 500;
+function spikeAlertsOn(){ try{ return localStorage.getItem(SPIKE_KEY) !== '0'; }catch(e){ return true; } }
+function toggleSpikeAlerts(){ try{ localStorage.setItem(SPIKE_KEY, spikeAlertsOn() ? '0' : '1'); }catch(e){} renderSpikeToggle(); }
+function renderSpikeToggle(){
+  const tg = document.getElementById('tg-spike'), sub = document.getElementById('spike-sub'), on = spikeAlertsOn();
+  if(tg){ tg.classList.toggle('on', on); tg.setAttribute('aria-checked', String(on)); }
+  if(sub) sub.textContent = on ? 'On · flags a purchase far above your usual' : 'Off';
+}
+// Returns {x, med} when this purchase is at least 3x the usual for its category, at least ₹500 above it, and bigger than
+// nearly everything you spent there in the last 6 months. Needs 6+ earlier purchases. Fixed bills, loans, card-bill payments
+// and anything added from a schedule are never judged, and never counted as "normal" either.
+function spikeCheck(rec){
+  if(!spikeAlertsOn() || !rec || !(rec.amount > 0) || rec.fromRecurring || rec.fromLoan || rec.auto || rec.category === 'Credit Card Bill Payment' || isFixedExpense(rec)) return null;
+  const from = rec.ts - SPIKE_WINDOW_DAYS * 86400000;
+  const past = expenses.filter(e => e !== rec && e.category === rec.category && e.ts >= from && e.ts < rec.ts && e.amount > 0 && !e.fromRecurring && !e.fromLoan && !e.auto)
+    .map(e => e.amount).sort((a, b) => a - b);
+  if(past.length < SPIKE_MIN_PURCHASES) return null;
+  const med = medianOfSorted(past), top = past[Math.min(past.length - 1, Math.floor(past.length * 0.9))];
+  if(rec.amount >= SPIKE_FACTOR * med && rec.amount - med >= SPIKE_MIN_EXTRA && rec.amount > top) return {x: Math.round(rec.amount / med * 10) / 10, med};
+  return null;
+}
+function spikeTimes(x){ x = Number(x) || 0; return (x >= 10 ? String(Math.round(x)) : String(x).replace(/\.0$/, '')) + '×'; }
+function applySpikeFlag(rec){ // stores the result on the entry so Activity can show it later; call after any save of an expense
+  const s = spikeCheck(rec); delete rec.unusualX; delete rec.usualAmt;
+  if(s){ rec.unusualX = s.x; rec.usualAmt = Math.round(s.med * 100) / 100; }
+  return s;
+}
+function spikeText(rec, s){ return `Unusual: ${fmtRupees(rec.amount)} is about ${spikeTimes(s.x)} your usual ${rec.category} purchase (${fmtRupees(s.med)})`; }
+function spikePillHtml(e){
+  if(!(Number(e.unusualX) > 0)) return '';
+  return `<span class="spike-pill" title="${escapeAttr('Usual for ' + e.category + ': ' + fmtRupees(Number(e.usualAmt) || 0))}">⚠ ${escapeAttr(spikeTimes(e.unusualX))} usual</span>`;
 }
 function openBudgetSuggestions(buf){
   buf = buf == null ? 10 : Number(buf);
@@ -4658,7 +4707,7 @@ function onBulkCatChange(){
 }
 function applyBulkCategory(){
   const cat = document.getElementById('bk-cat').value, sub = document.getElementById('bk-sub').value; let n = 0;
-  aeSelected().filter(aeEligible).forEach(e => { e.category = cat; e.subCategory = sub || null; e.subSubCategory = null; e.color = getBreakdownColor(cat, e.subCategory); n++; }); // the third level belonged to the old sub-category
+  aeSelected().filter(aeEligible).forEach(e => { e.category = cat; e.subCategory = sub || null; e.subSubCategory = null; e.color = getBreakdownColor(cat, e.subCategory); delete e.unusualX; delete e.usualAmt; n++; }); // the third level belonged to the old sub-category
   persist(); closeModal(); exitAeSelectMode(); afterBulkChange(); showToast('Category updated', `${n} expense${n === 1 ? '' : 's'} moved to ${cat}`);
 }
 function openBulkTagModal(){
@@ -5035,7 +5084,7 @@ function expenseRowHtml(e, idx){
       ${selMode ? `<input type="checkbox" class="ae-chk" ${aeSelectedIds.has(String(e.id)) ? 'checked' : ''} onclick="event.stopPropagation();toggleAeRow('${eid}',this.checked)" aria-label="Select expense">` : ''}
       <div class="dot" style="background:${cssSafe(getBreakdownColor(e.category, e.subCategory))}"></div>
       <div class="info">
-        <div class="cat">${escapeHtml(e.category)}${e.subCategory ? ' - ' + escapeHtml(e.subCategory) : ''}${e.subSubCategory ? ' - ' + escapeHtml(e.subSubCategory) : ''}${e.auto ? '<span class="split-pill">Auto</span>' : ''}${e.splitGroupId ? `<span class="split-pill">Split ${e.splitIndex || 1}/${escapeAttr(e.splitCount || 2)} · ${fmtRupees(e.splitTotal || e.amount)}</span>` : ''}</div>
+        <div class="cat">${escapeHtml(e.category)}${e.subCategory ? ' - ' + escapeHtml(e.subCategory) : ''}${e.subSubCategory ? ' - ' + escapeHtml(e.subSubCategory) : ''}${e.auto ? '<span class="split-pill">Auto</span>' : ''}${spikePillHtml(e)}${e.splitGroupId ? `<span class="split-pill">Split ${e.splitIndex || 1}/${escapeAttr(e.splitCount || 2)} · ${fmtRupees(e.splitTotal || e.amount)}</span>` : ''}</div>
         <div class="meta">${formatDate(e.ts)} • ${escapeHtml(methodLabel)}${e.note ? ' • ' + escapeHtml(e.note) : ''}</div>${refundBadgeHtml(e)}
       </div>
       <div class="amt">${fmt(e.amount)}</div>
@@ -5173,6 +5222,7 @@ function quickAddFromTemplate(t, amount, opts){
   if(t.method === 'Credit Card' && t.cardId != null){ rec.cardId = t.cardId; rec.cardLabel = t.cardLabel; }
   expenses.unshift(rec);
   sortExpenses();
+  const spike = applySpikeFlag(rec);
   if(opts.tplId != null){
     const q = quickAdds.find(x => x.id === opts.tplId);
     if(q){ q.uses = (q.uses || 0) + 1; q.lastUsed = now; }
@@ -5180,7 +5230,7 @@ function quickAddFromTemplate(t, amount, opts){
   persist();
   renderHome();
   showToast(`Added ${opts.label || t.label} · ${fmtRupees(amount)}`,
-    `${describeTemplate(t)} · ${methodLabelShort(t)} · Today${budgetNote ? ' · ' + budgetNote : ''}`, () => undoQuickAdd(rec, opts.tplId));
+    `${describeTemplate(t)} · ${methodLabelShort(t)} · Today${budgetNote ? ' · ' + budgetNote : ''}${spike ? ' · ' + spikeText(rec, spike) : ''}`, () => undoQuickAdd(rec, opts.tplId));
 
   // A custom subcategory typed under "Others" still counts toward being offered as a real one.
   if(t.subCategory){
@@ -8125,7 +8175,7 @@ function resetData(){
 // Settings page summary rows
 // ---- Settings page summary rows ----
 function renderSettingsSummary(){
-  syncAppLockUI(); renderYirSummary(); renderCatsSummary(); renderTrashCount(); renderLastBackup(); renderSubsSummary(); renderRecapSummary();
+  renderSpikeToggle(); syncAppLockUI(); renderYirSummary(); renderCatsSummary(); renderTrashCount(); renderLastBackup(); renderSubsSummary(); renderRecapSummary();
   const bankSub = document.getElementById('settings-bank-sub');
   const creditSub = document.getElementById('settings-credit-sub');
   if(bankAccounts.length === 0){
