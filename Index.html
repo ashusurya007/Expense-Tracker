@@ -624,6 +624,8 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
   .split-line-sub{display:flex;gap:8px;margin-top:7px;}
   .split-line-sub select{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text-muted);font-size:12px;font-family:inherit;}
   .split-rem{font-size:12px;font-weight:700;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+  .spike-pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(255,176,32,.16);color:#FFB020;margin-left:6px;vertical-align:middle;white-space:nowrap;}
+  body.light-theme .spike-pill{background:#FFF1D6;color:#A56300;}
   .split-pill{display:inline-block;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--blue-light);color:var(--blue);margin-left:6px;vertical-align:middle;}
   /* ---- Bulk select in Activity ---- */
   .ae-bulk-bar{position:absolute;left:12px;right:12px;bottom:78px;z-index:25;background:var(--surface);border:1px solid var(--green);border-radius:16px;padding:10px 12px;display:none;flex-direction:column;gap:8px;box-shadow:0 10px 28px rgba(0,0,0,.35);}
@@ -878,6 +880,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
           <button type="button" class="method-btn bank" id="btn-bank" onclick="selectMethod('Bank')">Bank</button>
           <button type="button" class="method-btn credit" id="btn-credit" onclick="selectMethod('Credit Card')">Credit Card</button>
         </div>
+        <div class="helptext" id="charge-method-hint" style="display:none;margin-top:8px;"></div>
       </div>
       <div class="field" id="field-bank-account" style="display:none;">
         <label>Which account?</label>
@@ -923,7 +926,12 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
         <div class="method-row">
           <button type="button" class="method-btn cash selected" id="btn-income-cash" onclick="selectIncomeMethod('Cash')">Cash</button>
           <button type="button" class="method-btn bank" id="btn-income-bank" onclick="selectIncomeMethod('Bank')">Bank</button>
+          <button type="button" class="method-btn credit" id="btn-income-card" style="display:none;" onclick="selectIncomeMethod('Card')">Credit Card</button>
         </div>
+      </div>
+      <div class="field" id="field-income-card" style="display:none;">
+        <label>Which credit card?</label>
+        <select id="in-income-card"></select>
       </div>
       <div class="field" id="field-income-bank-account" style="display:none;">
         <label>Which account?</label>
@@ -969,8 +977,25 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
         <select id="in-wd-credit-card"></select>
         <button type="button" class="add-link-btn" id="add-card-inline-btn-wd" style="display:none;margin-top:8px;" onclick="openAddCreditCard(true)">+ Add a credit card now</button>
       </div>
-      <div class="helptext" style="margin-top:-4px;">
-        This money moves into your cash balance automatically. It isn't counted as an expense.
+      <div class="field" id="field-wd-to" style="display:none;">
+        <label>Received as</label>
+        <div class="method-row">
+          <button type="button" class="method-btn cash selected" id="btn-wd-to-cash" onclick="selectWithdrawalTo('Cash')">Cash in hand</button>
+          <button type="button" class="method-btn bank" id="btn-wd-to-bank" onclick="selectWithdrawalTo('Bank')">Bank account</button>
+        </div>
+      </div>
+      <div class="field" id="field-wd-to-bank" style="display:none;">
+        <label>Which bank account received it?</label>
+        <select id="in-wd-to-bank"></select>
+        <button type="button" class="add-link-btn" id="add-bank-inline-btn-wdto" style="display:none;margin-top:8px;" onclick="openAddBankAccount(true)">+ Add a bank account now</button>
+      </div>
+      <div class="field" id="field-wd-fee">
+        <label for="in-wd-fee">Fee charged (optional)</label>
+        <input type="number" id="in-wd-fee" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 250">
+        <div class="helptext" id="wd-fee-help" style="margin-top:6px;"></div>
+      </div>
+      <div class="helptext" id="wd-help" style="margin-top:-4px;">
+        This money moves into your cash balance automatically. It isn’t counted as an expense.
       </div>
     </div>
 
@@ -1182,6 +1207,20 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       </div>
       <div class="sl-chevron">›</div>
     </div>
+    <div class="settings-link-row" onclick="toggleSpikeAlerts()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleSpikeAlerts();}">
+      <div>
+        <div class="sl-title">Unusual spending alerts</div>
+        <div class="sl-sub" id="spike-sub">On · flags a purchase far above your usual</div>
+      </div>
+      <button type="button" class="tg on" id="tg-spike" role="switch" aria-checked="true" aria-label="Unusual spending alerts" onclick="event.stopPropagation();toggleSpikeAlerts()"><u></u></button>
+    </div>
+    <div class="settings-link-row" onclick="openSpouseRematch()">
+      <div>
+        <div class="sl-title">Re-match Spouse payments</div>
+        <div class="sl-sub">Fix entries logged out of order, so repayments offset what you sent</div>
+      </div>
+      <div class="sl-chevron">›</div>
+    </div>
     <div class="settings-link-row" onclick="openLoans()">
       <div>
         <div class="sl-title">Money lent / owed</div>
@@ -1238,10 +1277,10 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       </div>
       <div class="sl-chevron">›</div>
     </div>
-    <div class="settings-link-row" onclick="openCategoryManager()">
+    <div class="settings-link-row" onclick="openCategoryManager('expense')">
       <div>
         <div class="sl-title">Categories &amp; Subcategories</div>
-        <div class="sl-sub" id="settings-cats-sub">Add, rename, hide or merge categories</div>
+        <div class="sl-sub" id="settings-cats-sub">Expense categories and income sources: add, rename, hide or merge</div>
       </div>
       <div class="sl-chevron">›</div>
     </div>
@@ -1379,7 +1418,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       <button class="back-btn" onclick="budgetsBack()">←</button>
       <h1 class="title" style="margin:0;">Budgets</h1>
     </div>
-    <div class="helptext">Monthly limits per category. They reset on the 1st and unused money doesn't carry over. Credit card bill payments, cash withdrawals and bank transfers aren't counted.</div>
+    <div class="helptext">Monthly limits per category. They reset on the 1st and unused money doesn't carry over. Credit card bill payments, withdrawals and bank transfers aren't counted.</div>
     <div id="budgets-overall"></div>
     <div id="budgets-list"></div>
     <div class="total-line" id="budgets-unbudgeted"></div>
@@ -1453,7 +1492,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       <label>Include</label>
       <label class="ex-chk"><input type="checkbox" id="ex-t-expenses" checked onchange="renderExport()"> Expenses</label>
       <label class="ex-chk"><input type="checkbox" id="ex-t-income" checked onchange="renderExport()"> Income</label>
-      <label class="ex-chk"><input type="checkbox" id="ex-t-withdrawals" checked onchange="renderExport()"> Cash withdrawals</label>
+      <label class="ex-chk"><input type="checkbox" id="ex-t-withdrawals" checked onchange="renderExport()"> Withdrawals</label>
       <label class="ex-chk"><input type="checkbox" id="ex-t-transfers" checked onchange="renderExport()"> Bank transfers</label>
       <label class="ex-chk"><input type="checkbox" id="ex-t-loans" checked onchange="renderExport()"> Money lent / borrowed</label>
     </div>
@@ -2086,6 +2125,19 @@ function mergeStaleCategories(){
 function mergeDuplicateSubcategories(){ // "Restaurant" and "Restaurants" were the same thing under Food & Dining
   [expenses, (typeof recurring !== 'undefined' ? recurring : []), (typeof quickAdds !== 'undefined' ? quickAdds : []), refunds].forEach(list => (list || []).forEach(x => {
     if(x && x.category === 'Food & Dining' && x.subCategory === 'Restaurant') x.subCategory = 'Restaurants'; }));
+  renameSubcategory('Gifts & Donations', 'Aayushi', 'Spouse'); // the built-in sub-category was renamed
+}
+// Renames a built-in sub-category everywhere it is stored: entries, refunds, shortcuts, schedules, the trash, and your own / hidden / promoted lists.
+function renameSubcategory(cat, from, to){
+  let changed = false;
+  const fix = x => { if(x && x.category === cat && x.subCategory === from){ x.subCategory = to; changed = true;
+    if('color' in x){ try{ x.color = getBreakdownColor(cat, to); }catch(e){ try{ pendingRecolor.push(x); }catch(e2){} } } } };
+  [expenses, (typeof recurring !== 'undefined' ? recurring : []), (typeof quickAdds !== 'undefined' ? quickAdds : []), refunds].forEach(list => (list || []).forEach(fix));
+  (typeof trash !== 'undefined' ? trash : []).forEach(t => { if(t && t.record) fix(t.record); });
+  const swap = arr => { if(!Array.isArray(arr)) return arr; const i = arr.indexOf(from); if(i < 0) return arr; changed = true; if(arr.includes(to)) arr.splice(i, 1); else arr[i] = to; return arr; };
+  try{ if(typeof promotedSubcategories !== 'undefined' && promotedSubcategories) swap(promotedSubcategories[cat]); }catch(e){}
+  try{ const c = customCategoryConfig; if(c){ if(c.subAdded) swap(c.subAdded[cat]); if(c.subHidden) swap(c.subHidden[cat]); } }catch(e){}
+  if(changed){ try{ upgradedOnLoad = true; }catch(e){} }
 }
 
 // ---- Start up with the saved data ----
@@ -2575,7 +2627,8 @@ const categoryColors = {
   "Transport": "#D4A373",
   "Health": "#F06292",
   "Household": "#CE93D8",
-  "Travel": "#4DB6AC"
+  "Travel": "#4DB6AC",
+  "Bank Charges & Fees": "#FF8A65"
 };
 
 // Icons are display-only; category/subcategory values stay plain text so existing
@@ -2588,14 +2641,14 @@ const categoryIcons = {
   "Credit Card Bill Payment": "💳", "Food & Dining": "🍽️", "Bills & Utilities": "💡",
   "Others": "📦", "Salon & Personal Care": "💇", "Clothing & Accessories": "👕",
   "Gifts & Donations": "🎁", "Pets": "🐾",
-  "Transport": "🚗", "Health": "🏥", "Household": "🏠", "Travel": "✈️"
+  "Transport": "🚗", "Health": "🏥", "Household": "🏠", "Travel": "✈️", "Bank Charges & Fees": "🧾"
 };
 const subcategoryIcons = {
   "Haircut & Salon":"✂️", "Cosmetics & Makeup":"💄",
   "Everyday Clothing":"👚", "Footwear":"👟", "Bags & Wallets":"👜",
   "Watches & Jewellery":"⌚", "Tailoring & Alterations":"🧵", "Laundry & Dry Cleaning":"🧺",
   "Home Maintenance":"🛠️", "Household Help":"🧹",
-  "Birthday & Celebration Gifts":"🎂", "Wedding Gifts":"💍", "Charity & Donations":"❤️", "Festivals & Special Occasions":"🪔", "Aayushi":"💝",
+  "Birthday & Celebration Gifts":"🎂", "Wedding Gifts":"💍", "Charity & Donations":"❤️", "Festivals & Special Occasions":"🪔", "Spouse":"💝",
   "Pet Food":"🐶", "Veterinary Care":"🩺", "Grooming & Supplies":"🛁",
   "Snacks":"🍿", "Coffee & Tea":"☕", "Ordering & Delivery":"🛵", "Restaurants":"🍽️",
   "Fuel":"⛽", "Parking":"🅿️", "Tolls":"🛣️", "Vehicle Servicing":"🔧", "Public Transport":"🚌", "Taxi & Ride-hailing":"🚕",
@@ -2610,7 +2663,8 @@ const subcategoryIcons = {
   "Netflix":"📺", "Prime Video":"📺", "Spotify":"🎧", "Movies / Outing":"🎟️", "Restaurant":"🍽️", "Swiggy":"🛵", "Zomato":"🛵", "Cafe":"☕",
   "DTH / Cable":"📺", "School / College Fees":"🎓", "Online Course":"💻", "Internet / Broadband":"🌐",
   "Home Loan":"🏠", "Car Loan":"🚗", "Personal Loan":"💰", "Life Insurance":"🛡️", "Health Insurance":"🛡️", "Vehicle Insurance":"🚗",
-  "SIP / Mutual Fund":"📈", "Stocks":"📊", "Fixed Deposit":"🏦"
+  "SIP / Mutual Fund":"📈", "Stocks":"📊", "Fixed Deposit":"🏦",
+  "Cash-advance / ATM fee":"🏧", "Card interest / finance charge":"💸", "Card late payment fee":"⏰", "Annual / account & card fee":"🗓️"
 };
 // Bills paid once a month and one-off big purchases: forecasts count them once and never spread them over the days (rent, EMIs, insurance...).
 const FIXED_CATEGORIES = new Set(['Household', 'EMI / Loan Payment', 'Insurance', 'Investments', 'Education']);
@@ -2644,12 +2698,13 @@ const categorySubOptions = {
   "Investments": ["SIP / Mutual Fund", "Stocks", "Fixed Deposit"],
   "Salon & Personal Care": ["Haircut & Salon", "Cosmetics & Makeup"],
   "Clothing & Accessories": ["Everyday Clothing", "Footwear", "Bags & Wallets", "Watches & Jewellery", "Tailoring & Alterations", "Laundry & Dry Cleaning"],
-  "Gifts & Donations": ["Birthday & Celebration Gifts", "Wedding Gifts", "Charity & Donations", "Festivals & Special Occasions", "Aayushi"],
+  "Gifts & Donations": ["Birthday & Celebration Gifts", "Wedding Gifts", "Charity & Donations", "Festivals & Special Occasions", "Spouse"],
   "Pets": ["Pet Food", "Veterinary Care", "Grooming & Supplies"],
   "Transport": ["Fuel", "Parking", "Tolls", "Vehicle Servicing", "Public Transport", "Taxi & Ride-hailing"],
   "Health": ["Medicines", "Doctor Visits", "Dental Care", "Eye Care", "Tests & Diagnostics"],
   "Household": ["Repairs", "Furniture", "Appliances", "Household Help", "Rent"],
-  "Travel": ["Hotels & Accommodation", "Flights", "Local Transport", "Travel Insurance"]
+  "Travel": ["Hotels & Accommodation", "Flights", "Local Transport", "Travel Insurance"],
+  "Bank Charges & Fees": ["Cash-advance / ATM fee", "Card interest / finance charge", "Card late payment fee", "Annual / account & card fee"]
 };
 const BASE_SUB_OPTIONS = JSON.parse(JSON.stringify(categorySubOptions)); // the built-in lists, so hiding / unhiding can always be rebuilt from them
 
@@ -2971,6 +3026,8 @@ function onIncomeSourceChange(){
   const value = document.getElementById('in-income-source').value;
   document.getElementById('field-income-source-custom').style.display = value === 'Others' ? 'block' : 'none';
   const isTransfer = value === 'Bank Transfer';
+  const cardBtn = document.getElementById('btn-income-card'); // a credit card can only receive a payment from your spouse
+  if(cardBtn){ cardBtn.style.display = (value === 'Spouse' && creditCards.length) ? '' : 'none'; if(value !== 'Spouse' && selectedIncomeMethod === 'Card') selectIncomeMethod('Cash'); }
   document.getElementById('income-receive-fields').style.display = isTransfer ? 'none' : 'block';
   document.getElementById('transfer-fields').style.display = isTransfer ? 'block' : 'none';
   if(isTransfer) populateTransferSelects();
@@ -3016,6 +3073,10 @@ function selectIncomeMethod(m){
   selectedIncomeMethod = m;
   document.getElementById('btn-income-cash').classList.toggle('selected', m === 'Cash');
   document.getElementById('btn-income-bank').classList.toggle('selected', m === 'Bank');
+  document.getElementById('btn-income-card').classList.toggle('selected', m === 'Card');
+  const cardField = document.getElementById('field-income-card');
+  cardField.style.display = m === 'Card' ? 'block' : 'none';
+  if(m === 'Card') document.getElementById('in-income-card').innerHTML = creditCards.map(c => `<option value="${c.id}">${escapeAttr(c.cardName)}</option>`).join('');
   const field = document.getElementById('field-income-bank-account');
   if(m === 'Bank'){
     field.style.display = 'block';
@@ -3033,6 +3094,7 @@ function selectIncomeMethod(m){
 
 function resetAddForm(){
   refreshCategoryDropdown(); // drops any temporary "(hidden)" option left from editing an old expense
+  refreshIncomeSourceDropdown();
   document.getElementById('in-amount').value = '';
   { const qi = document.getElementById('qt-input'), qp = document.getElementById('qt-preview'); if(qi) qi.value = ''; if(qp) qp.textContent = ''; }
   document.getElementById('in-note').value = '';
@@ -3043,10 +3105,11 @@ function resetAddForm(){
   onCategoryChange();
   selectMethod('Cash');
 
-  document.getElementById('in-income-source').value = 'Salary';
+  setIncomeSourceDefault();
   document.getElementById('in-income-source-custom').value = '';
   onIncomeSourceChange();
   selectIncomeMethod('Cash');
+  selectedWithdrawalTo = 'Cash'; { const f = document.getElementById('in-wd-fee'); if(f) f.value = ''; } pendingChargeLink = null;
   selectWithdrawalMethod('Bank');
   setQuickSwitches(false, false);
   setRepeatState(false, 'monthly', 'never', false);
@@ -3144,6 +3207,7 @@ function editExpense(idx){
 
 function editIncome(idx){
   if(incomes[idx] && incomes[idx].fromLoan){ openLoanEntry({id: incomes[idx].fromLoan}); return; }
+  if(incomes[idx] && incomes[idx].sp && incomes[idx].sp.g){ openSpousePaymentEditor(incomes[idx].sp.g); return; } // part of a matched Spouse payment
   addReturnTo = currentAddReturnTarget();
   editingIndex = idx;
   editingType = 'income';
@@ -3155,8 +3219,8 @@ function editIncome(idx){
     d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   document.getElementById('err-amount').style.display = 'none';
 
-  const presetSources = ['Salary', 'Business Income', 'Gift / Received from Someone', 'Interest / Dividend', 'Refund'];
-  if(presetSources.includes(inc.source)){
+  refreshIncomeSourceDropdown(); ensureIncomeSourceOption(inc.source);
+  if(incomeSourceInDropdown(inc.source)){
     document.getElementById('in-income-source').value = inc.source;
     onIncomeSourceChange();
   } else {
@@ -3231,6 +3295,7 @@ function onCategoryChange(){
   }
   updateSubSubcategoryField();
   updateExpenseTagField(true);
+  refreshChargeRule();
 }
 
 // Shows/hides + populates the third-level dropdown based on the currently chosen
@@ -3290,9 +3355,12 @@ function onSubcategorySelectChange(){
   const val = document.getElementById('in-subcategory').value;
   document.getElementById('field-subcategory-custom').style.display = (val === 'Others') ? 'block' : 'none';
   updateSubSubcategoryField();
+  refreshChargeRule();
 }
 
 function selectMethod(m){
+  let chargeRule = null; try{ chargeRule = chargeRuleNow(); }catch(e){}
+  if(chargeRule && !chargeRule.methods.includes(m)) m = chargePreferredMethod(chargeRule); // charges can't be paid in cash, and card-only ones can't use a bank account
   selectedMethod = m;
   document.getElementById('btn-cash').classList.toggle('selected', m === 'Cash');
   document.getElementById('btn-bank').classList.toggle('selected', m === 'Bank');
@@ -3335,6 +3403,7 @@ function selectMethod(m){
   } else {
     field.style.display = 'none';
   }
+  try{ paintChargeRule(chargeRule); }catch(e){}
 }
 
 function saveExpense(){
@@ -3416,6 +3485,7 @@ function saveExpense(){
       createdAt: createdAtForSave()
     };
     if(editingIndex === null && !dupConfirmed){ const dup = findRecentDuplicate(record); if(dup){ showDuplicateWarning(dup); return; } }
+    const editingWasNew = editingIndex === null;
     if(editingIndex !== null){
       record.id = expenses[editingIndex].id; expenses[editingIndex] = record;
     } else {
@@ -3428,6 +3498,7 @@ function saveExpense(){
     const wasHome = addReturnTo === 'home';
     goto(addReturnTo);
     if(wasHome) showSavedToast(record, true, [`${card.cardName} · paid from ${account.bankName}`]);
+    if(editingWasNew) maybeAskForCashAdvanceInterest(card.id);
     return;
   }
 
@@ -3463,6 +3534,8 @@ function saveExpense(){
     }
   }
 
+  if(isChargeCategory(category)){ const problem = chargeMethodProblem(category, subCategory, record); if(problem){ alert(problem); return; } }
+  if(pendingChargeLink && editingIndex === null) record.fromWithdrawal = pendingChargeLink; // interest logged from a cash advance stays linked to it
   const wasNewEntry = editingIndex === null;
   let repeatCfg = null;
   if(recurringOnlyMode || repeatOn){
@@ -3476,14 +3549,17 @@ function saveExpense(){
   if(recurringContext && wasNewEntry){ record.fromRecurring = recurringContext.id; record.dueTs = recurringContext.dueTs; }
   if(wasNewEntry && !recurringContext && !dupConfirmed){ const dup = findRecentDuplicate(record); if(dup){ showDuplicateWarning(dup); return; } }
   const prevForBudget = editingIndex !== null ? expenses[editingIndex] : null;
+  if(prevForBudget && prevForBudget.fromWithdrawal) record.fromWithdrawal = prevForBudget.fromWithdrawal; // editing a linked fee keeps its link
   if(editingIndex !== null){
     record.id = expenses[editingIndex].id; expenses[editingIndex] = record;
   } else {
     expenses.unshift(record);
   }
   sortExpenses();
+  const spike = applySpikeFlag(record);
   if(record.tagId && !tagIsArchived(record.tagId)) lastTagByCategory[record.category] = record.tagId;
   persist();
+  pendingChargeLink = null;
   editingIndex = null;
   editingType = null;
 
@@ -3519,6 +3595,8 @@ function saveExpense(){
   goto(addReturnTo);
   const parts = [];
   if(budgetMsg) parts.push(budgetMsg);
+  if(spike && (wasNewEntry || !prevForBudget || prevForBudget.amount !== record.amount)) parts.push(spikeText(record, spike)); // not again for an edit that did not touch the amount
+  if(isSpouseExpense(record) && spouseRematchWouldChange()) parts.push('Spouse payments can now offset this — Settings › Re-match Spouse payments');
   if(quickToast) parts.push(quickToast[0] + ' — ' + quickToast[1]);
   if(repeatMsg) parts.push(repeatMsg);
   if(addReturnTo === 'home') showSavedToast(record, wasNewEntry, parts); // Home has no list any more, so confirm the save
@@ -3756,6 +3834,23 @@ function saveIncomeInternal(amount){
   const [y, m, d] = dateVal.split('-').map(Number);
   const ts = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime();
 
+  // A new payment from your spouse is matched against what you sent them (see "Spouse payments" below).
+  if(source === 'Spouse' && editingIndex === null && !recurringOnlyMode && !repeatOn && !recurringContext){
+    let dest = 'Cash';
+    if(selectedIncomeMethod === 'Bank'){
+      const account = bankAccounts.find(a => a.id === parseInt(document.getElementById('in-income-bank-account').value));
+      if(!account){ alert('Please select which bank account this income went into.'); return; }
+      dest = 'Bank:' + account.id;
+    } else if(selectedIncomeMethod === 'Card'){
+      const card = creditCards.find(c => c.id === parseInt(document.getElementById('in-income-card').value));
+      if(!card){ alert('Please select which credit card received this.'); return; }
+      dest = 'Card:' + card.id;
+    }
+    startSpousePayment({amount, ts, dest, note, fromForm: true});
+    return;
+  }
+  if(selectedIncomeMethod === 'Card'){ alert('A credit card can only be chosen for a new payment from your spouse.'); return; }
+
   const record = { amount, source, method: selectedIncomeMethod, note, ts };
 
   if(selectedIncomeMethod === 'Bank'){
@@ -3782,6 +3877,7 @@ function saveIncomeInternal(amount){
   }
   if(recurringContext && wasNewIncome){ record.fromRecurring = recurringContext.id; record.dueTs = recurringContext.dueTs; }
   if(editingIndex !== null && editingType === 'income'){
+    if(incomes[editingIndex] && incomes[editingIndex].spSkip) record.spSkip = true; // still "not a repayment" after an edit
     incomes[editingIndex] = record;
   } else {
     incomes.unshift(record);
@@ -3815,8 +3911,10 @@ function deleteFromEdit(){
   }
   if(editingType === 'withdrawal'){
     if(editingIndex === null) return;
-    trashToast('Withdrawal', moveToTrash('withdrawal', withdrawals[editingIndex], editingIndex));
-    withdrawals.splice(editingIndex, 1);
+    const wd = withdrawals[editingIndex], charges = linkedCharges(wd); let alsoCharges = false;
+    if(charges.length){ const s = charges.length === 1, total = charges.reduce((sum, e) => sum + e.amount, 0);
+      alsoCharges = confirm(`This withdrawal has ${charges.length} linked charge${s ? '' : 's'} (${fmtRupees(total)}). Delete ${s ? 'it' : 'them'} too?\n\nOK deletes both. Cancel keeps the charge${s ? '' : 's'} as ${s ? 'an ordinary expense' : 'ordinary expenses'}.`); }
+    trashToast('Withdrawal', trashWithdrawalAt(editingIndex, alsoCharges));
     persist();
     editingIndex = null;
     editingType = null;
@@ -3884,17 +3982,17 @@ function bankAccountRemaining(accountId){
   if(!acc) return 0;
   const spent = expenses.filter(e => e.method === 'Bank' && e.accountId === accountId).reduce((s,e)=>s+e.amount,0);
   return acc.amount + accountIncome(accountId) - spent - accountWithdrawn(accountId)
-    + accountTransfersIn(accountId) - accountTransfersOut(accountId) + accountAdjustments(accountId) + loanMoney('Bank', accountId) + refundsTo('Bank', accountId);
+    + accountTransfersIn(accountId) - accountTransfersOut(accountId) + accountAdjustments(accountId) + loanMoney('Bank', accountId) + refundsTo('Bank', accountId) + accountWithdrawalsIn(accountId);
 }
 
 function bankRemaining(){
   const spent = expenses.filter(e => e.method === 'Bank').reduce((s,e)=>s+e.amount,0);
-  return totalBankBalance() + totalBankIncome() - spent - bankWithdrawn() + totalBankAdjustments() + loanMoney('Bank') + refundsTo('Bank');
+  return totalBankBalance() + totalBankIncome() - spent - bankWithdrawn() + totalBankAdjustments() + loanMoney('Bank') + refundsTo('Bank') + totalWithdrawnToBank();
 }
 // Cash withdrawals: money moved out of a bank account / credit card into cash in hand.
 // These are NOT expenses — they change which pocket the money is in, nothing more.
-function totalCashWithdrawn(){
-  return withdrawals.reduce((s,w)=>s+w.amount,0);
+function totalCashWithdrawn(){ // only what came in as cash: a card withdrawal received in a bank account is counted on that account instead
+  return withdrawals.filter(w => w.toMethod !== 'Bank').reduce((s,w)=>s+w.amount,0);
 }
 function bankWithdrawn(){
   return withdrawals.filter(w => w.method === 'Bank').reduce((s,w)=>s+w.amount,0);
@@ -4211,12 +4309,50 @@ function budgetSuggestions(now, buf){
     if(!selectableCategories.includes(cat)) return;
     const vals = usable.map(i => Math.max(0, per[cat][i])), active = vals.filter(v => v > 0).length;
     if(!vals.length || active < Math.ceil(vals.length / 2)) return; // not a regular habit, so no budget suggested
-    const sorted = vals.slice().sort((a, b) => a - b), mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; // the middle month, so one spike doesn't inflate it
+    const sorted = vals.slice().sort((a, b) => a - b), mid = medianOfSorted(sorted); // the middle month, so one spike doesn't inflate it
     const fixed = FIXED_CATEGORIES.has(cat), suggested = roundUp(fixed ? mid : mid * (1 + buf / 100));
     if(suggested > 0) rows.push({cat, vals, base: mid, suggested, fixed, existing: budgets[cat] != null ? budgets[cat] : null});
   });
   rows.sort((a, b) => b.suggested - a.suggested);
   return {rows, monthsUsed: usable.length, labels: usable.map(i => new Date(months[i].start).toLocaleString('en-IN', {month: 'short'}))};
+}
+// ---- Unusual-spend alert: one purchase far above what you normally spend in that category ----
+// Same idea as the budget suggestions above: use the middle (median) value so one big purchase can't distort "normal".
+function medianOfSorted(sorted){
+  return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+}
+const SPIKE_KEY = 'expense_tracker_spike_alerts_v1';   // per device; on unless set to '0'
+const SPIKE_WINDOW_DAYS = 180, SPIKE_MIN_PURCHASES = 6, SPIKE_FACTOR = 3, SPIKE_MIN_EXTRA = 500;
+function spikeAlertsOn(){ try{ return localStorage.getItem(SPIKE_KEY) !== '0'; }catch(e){ return true; } }
+function toggleSpikeAlerts(){ try{ localStorage.setItem(SPIKE_KEY, spikeAlertsOn() ? '0' : '1'); }catch(e){} renderSpikeToggle(); }
+function renderSpikeToggle(){
+  const tg = document.getElementById('tg-spike'), sub = document.getElementById('spike-sub'), on = spikeAlertsOn();
+  if(tg){ tg.classList.toggle('on', on); tg.setAttribute('aria-checked', String(on)); }
+  if(sub) sub.textContent = on ? 'On · flags a purchase far above your usual' : 'Off';
+}
+// Returns {x, med} when this purchase is at least 3x the usual for its category, at least ₹500 above it, and bigger than
+// nearly everything you spent there in the last 6 months. Needs 6+ earlier purchases. Fixed bills, loans, card-bill payments
+// and anything added from a schedule are never judged, and never counted as "normal" either.
+function spikeCheck(rec){
+  if(!spikeAlertsOn() || !rec || !(rec.amount > 0) || rec.fromRecurring || rec.fromLoan || rec.auto || rec.category === 'Credit Card Bill Payment' || isChargeCategory(rec.category) || isFixedExpense(rec)) return null;
+  const from = rec.ts - SPIKE_WINDOW_DAYS * 86400000;
+  const past = expenses.filter(e => e !== rec && e.category === rec.category && e.ts >= from && e.ts < rec.ts && e.amount > 0 && !e.fromRecurring && !e.fromLoan && !e.auto)
+    .map(e => e.amount).sort((a, b) => a - b);
+  if(past.length < SPIKE_MIN_PURCHASES) return null;
+  const med = medianOfSorted(past), top = past[Math.min(past.length - 1, Math.floor(past.length * 0.9))];
+  if(rec.amount >= SPIKE_FACTOR * med && rec.amount - med >= SPIKE_MIN_EXTRA && rec.amount > top) return {x: Math.round(rec.amount / med * 10) / 10, med};
+  return null;
+}
+function spikeTimes(x){ x = Number(x) || 0; return (x >= 10 ? String(Math.round(x)) : String(x).replace(/\.0$/, '')) + '×'; }
+function applySpikeFlag(rec){ // stores the result on the entry so Activity can show it later; call after any save of an expense
+  const s = spikeCheck(rec); delete rec.unusualX; delete rec.usualAmt;
+  if(s){ rec.unusualX = s.x; rec.usualAmt = Math.round(s.med * 100) / 100; }
+  return s;
+}
+function spikeText(rec, s){ return `Unusual: ${fmtRupees(rec.amount)} is about ${spikeTimes(s.x)} your usual ${rec.category} purchase (${fmtRupees(s.med)})`; }
+function spikePillHtml(e){
+  if(!(Number(e.unusualX) > 0)) return '';
+  return `<span class="spike-pill" title="${escapeAttr('Usual for ' + e.category + ': ' + fmtRupees(Number(e.usualAmt) || 0))}">⚠ ${escapeAttr(spikeTimes(e.unusualX))} usual</span>`;
 }
 function openBudgetSuggestions(buf){
   buf = buf == null ? 10 : Number(buf);
@@ -4374,9 +4510,11 @@ function downloadCalendar(){
 // ================= Your own categories: add, rename, hide, merge =================
 const CAT_PALETTE = [['Mint', '#68D6B0'], ['Sky', '#8FB9D2'], ['Coral', '#E58A72'], ['Lilac', '#B8A0D9'], ['Gold', '#FFCA28'], ['Rose', '#EC7FB0'], ['Aqua', '#4FC3F7'], ['Sage', '#8DAB7F']];
 function normalizeCustomCatConfig(raw){
-  const c = (raw && typeof raw === 'object') ? raw : {}, objOf = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const c = (raw && typeof raw === 'object') ? raw : {}, objOf = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}, strList = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : [];
   return {added: Array.isArray(c.added) ? c.added : [], hidden: Array.isArray(c.hidden) ? c.hidden : [], retired: Array.isArray(c.retired) ? c.retired : [],
-    subAdded: objOf(c.subAdded), subHidden: objOf(c.subHidden), renamed: objOf(c.renamed)};
+    subAdded: objOf(c.subAdded), subHidden: objOf(c.subHidden), renamed: objOf(c.renamed), subRules: objOf(c.subRules), // subRules: {current sub-category name: its charge rule key}
+    // income sources: names you added, hid, or retired (renamed / merged away)
+    incAdded: strList(c.incAdded), incHidden: strList(c.incHidden), incRetired: strList(c.incRetired)};
 }
 function categoryAlias(c){ const m = (customCategoryConfig && customCategoryConfig.renamed) || {}; let n = 0; while(m[c] && n++ < 10) c = m[c]; return c; }
 function catSubs(cat){ return [...new Set([...(categorySubOptions[cat] || []), ...(promotedSubcategories[cat] || [])])]; }
@@ -4408,6 +4546,7 @@ function applyCustomCategories(){
   filterableCategories.forEach(c => { if(!knownCategorySet.has(c)){ knownCategorySet.add(c); selectedCategoriesFilter.add(c); if(typeof lifetimeSelectedCategoriesFilter !== 'undefined') lifetimeSelectedCategoriesFilter.add(c); } }); // only NEW ones are ticked, your own unticking is kept
   [selectedCategoriesFilter, typeof lifetimeSelectedCategoriesFilter !== 'undefined' ? lifetimeSelectedCategoriesFilter : new Set()].forEach(set => [...set].forEach(c => { if(!filterableCategories.includes(c)) set.delete(c); }));
   refreshCategoryDropdown();
+  try{ refreshIncomeSourceDropdown(); }catch(e){ /* the income form is not built yet during the very first load */ }
 }
 function afterCategoryChange(){ applyCustomCategories(); persist(); renderHome(); renderSummary(); renderAllExpenses(); renderSettingsSummary(); }
 function mergeCategoryData(from, to, combineBudgets){
@@ -4422,11 +4561,463 @@ function retireCategory(cat){ // gone from every list, but its history lives on 
   if(i >= 0) cfg.added.splice(i, 1); else cfg.retired = [...new Set([...(cfg.retired || []), cat])];
   delete cfg.subAdded[cat]; delete cfg.subHidden[cat]; cfg.hidden = (cfg.hidden || []).filter(x => x !== cat);
 }
-function openCategoryManager(){
+function openCategoryManager(kind){
+  if(kind === 'income') return openIncomeSourceManager();
   const hidden = new Set(customCategoryConfig.hidden || []), custom = new Set((customCategoryConfig.added || []).map(c => c.name));
   const rows = filterableCategories.slice().sort((a, b) => a.localeCompare(b)).map(cat => { const n = catSubs(cat).length;
     return `<div class="list-row" style="${hidden.has(cat) ? 'opacity:.6;' : ''}" data-cat="${escapeAttr(cat)}" onclick="openCategoryDetailModal(this.dataset.cat)"><div class="info"><div class="name">${escapeHtml(categoryDisplayName(cat))}${hidden.has(cat) ? ' <span class="tag-small">· Hidden</span>' : ''}${custom.has(cat) ? ' <span class="tag-small">· Yours</span>' : ''}</div><div class="sub">${n} sub-categor${n === 1 ? 'y' : 'ies'}</div></div><div class="sl-chevron">›</div></div>`; }).join('');
-  openModal('Categories & Subcategories', 'Add, rename, hide or merge', `<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="save-btn" style="flex:1;margin-top:0;" onclick="openAddCategoryModal()">＋ New category</button><button type="button" class="save-btn" style="flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openMergeCategoryModal()">⇄ Merge two</button></div><div class="helptext" style="margin:0 0 8px;">Hidden categories stay in your reports but are left out of the pickers for new entries.</div><div style="max-height:50vh;overflow-y:auto;">${rows}</div>`);
+  openModal('Categories & Subcategories', 'Add, rename, hide or merge', `${catMgrTabs('expense')}<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="save-btn" style="flex:1;margin-top:0;" onclick="openAddCategoryModal()">＋ New category</button><button type="button" class="save-btn" style="flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openMergeCategoryModal()">⇄ Merge two</button></div><div class="helptext" style="margin:0 0 8px;">Hidden categories stay in your reports but are left out of the pickers for new entries.</div><div style="max-height:50vh;overflow-y:auto;">${rows}</div>`);
+}
+// ===================== Bank charges & fees: which payment methods are allowed =====================
+// Charges that a bank or card issuer bills you can only be paid from the account or card that was billed, never from cash.
+// The rule belongs to the built-in sub-category, so it keeps working after you rename the category or a sub-category.
+function chargeCat(){ return 'Bank Charges & Fees'; }
+function chargeSubs(){ return {
+  atm:      {name: 'Cash-advance / ATM fee',         methods: ['Bank', 'Credit Card']},
+  interest: {name: 'Card interest / finance charge', methods: ['Credit Card']},
+  late:     {name: 'Card late payment fee',          methods: ['Credit Card']},
+  annual:   {name: 'Annual / account & card fee',    methods: ['Bank', 'Credit Card']}
+}; }
+function chargeCategoryNow(){ try{ const r = customCategoryConfig && customCategoryConfig.renamed; return (r && r[chargeCat()]) || chargeCat(); }catch(e){ return chargeCat(); } }
+function isChargeCategory(cat){ return !!cat && cat === chargeCategoryNow(); }
+function chargeKeyForSub(sub){
+  if(!sub) return null;
+  let rules = {}; try{ rules = (customCategoryConfig && customCategoryConfig.subRules) || {}; }catch(e){}
+  if(rules[sub]) return rules[sub];
+  const subs = chargeSubs(); return Object.keys(subs).find(k => subs[k].name === sub) || null;
+}
+function chargeSubNameFor(key){ // the name this fee has right now (it may have been renamed)
+  let rules = {}; try{ rules = (customCategoryConfig && customCategoryConfig.subRules) || {}; }catch(e){}
+  return Object.keys(rules).find(n => rules[n] === key) || chargeSubs()[key].name;
+}
+function chargeMethodsFor(cat, sub){ // null = no restriction
+  if(!isChargeCategory(cat)) return null;
+  const key = chargeKeyForSub(sub); return key ? chargeSubs()[key].methods : ['Bank', 'Credit Card'];
+}
+function chargeMethodProblem(cat, sub, rec){ // '' when the entry is fine, otherwise what is wrong
+  const methods = chargeMethodsFor(cat, sub); if(!methods) return '';
+  const label = sub || 'Bank charges and fees', where = methods.length === 1 ? 'a credit card' : 'a bank account or a credit card';
+  if(!methods.includes(rec.method)) return `“${label}” is billed to ${where}, so it can’t be paid by ${rec.method === 'Cash' ? 'cash' : rec.method === 'Bank' ? 'a bank account' : 'a credit card'}.`;
+  if(rec.method === 'Bank' && rec.accountId == null) return 'Choose the bank account this charge was billed to. Add one first if you have none.';
+  if(rec.method === 'Credit Card' && rec.cardId == null) return 'Choose the credit card this charge was billed to. Add one first if you have none.';
+  return '';
+}
+var chargeUiActive = false, pendingChargeLink = null; // var: safe even if the form runs before this line during start-up
+function chargeRuleNow(){ // from what is on the Add form right now
+  const $ = id => document.getElementById(id);
+  const cat = $('in-category') && $('in-category').value; if(!cat || !isChargeCategory(cat) || splitModeOn) return null;
+  let sub = ''; if($('field-subcategory') && $('field-subcategory').style.display !== 'none'){ const v = $('in-subcategory').value; sub = v === 'Others' ? ($('in-subcategory-custom').value || '').trim() : v; }
+  const methods = chargeMethodsFor(cat, sub); return methods ? {methods, key: chargeKeyForSub(sub)} : null;
+}
+function chargePreferredMethod(rule){
+  if(rule.methods.includes('Bank') && (bankAccounts.length || !creditCards.length || !rule.methods.includes('Credit Card'))) return 'Bank';
+  return 'Credit Card';
+}
+function paintChargeRule(rule){
+  const $ = id => document.getElementById(id);
+  [['Cash', 'btn-cash'], ['Bank', 'btn-bank'], ['Credit Card', 'btn-credit']].forEach(([m, id]) => { const b = $(id); if(b) b.style.display = (!rule || rule.methods.includes(m)) ? '' : 'none'; });
+  const hint = $('charge-method-hint'); chargeUiActive = !!rule; if(!hint) return;
+  if(!rule){ hint.style.display = 'none'; return; }
+  const cardOnly = rule.methods.length === 1;
+  hint.textContent = (cardOnly ? 'This charge is billed to a credit card, so Cash and Bank aren’t available.' : 'Bank charges and fees are billed to a bank account or a credit card, so Cash isn’t available.')
+    + ((cardOnly && !creditCards.length) ? ' Add a credit card first.' : (!cardOnly && !bankAccounts.length && !creditCards.length) ? ' Add a bank account or credit card first.' : '');
+  hint.style.display = 'block';
+}
+function refreshChargeRule(){ // category or sub-category changed: re-apply the rule without losing the account the user picked
+  try{
+  let rule = null; try{ rule = chargeRuleNow(); }catch(e){}
+  if(!rule && !chargeUiActive) return;
+  const b = document.getElementById('in-bank-account'), c = document.getElementById('in-credit-card'), bv = b ? b.value : '', cv = c ? c.value : '';
+  selectMethod(selectedMethod);
+  if(b && bv && [...b.options].some(o => o.value === bv)) b.value = bv;
+  if(c && cv && [...c.options].some(o => o.value === cv)) c.value = cv;
+  }catch(e){ /* never let the payment rule break the form */ }
+}
+function mergeBlockedByCharges(from, to){ return isChargeCategory(to) ? expenses.filter(e => e.category === from && chargeMethodProblem(to, e.subCategory || '', e)).length : 0; }
+function bulkMoveToCategory(list, cat, sub){ // returns {n, skipped}: entries whose payment method does not fit a charge category are left alone
+  let n = 0, skipped = 0;
+  list.forEach(e => {
+    if(isChargeCategory(cat) && chargeMethodProblem(cat, sub || '', e)){ skipped++; return; }
+    e.category = cat; e.subCategory = sub || null; e.subSubCategory = null; e.color = getBreakdownColor(cat, e.subCategory); delete e.unusualX; delete e.usualAmt; n++; // the third level belonged to the old sub-category
+  });
+  return {n, skipped};
+}
+
+// ===================== Credit card cash advances: fees and interest =====================
+function newLinkId(){ return 'wd_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function linkedCharges(w){ return (w && w.linkId) ? expenses.filter(e => e.fromWithdrawal === w.linkId) : []; }
+function accountWithdrawalsIn(accountId){ return withdrawals.filter(w => w.toMethod === 'Bank' && w.toAccountId === accountId).reduce((s, w) => s + w.amount, 0); }
+function totalWithdrawnToBank(){ return withdrawals.filter(w => w.toMethod === 'Bank').reduce((s, w) => s + w.amount, 0); }
+function withdrawalFeeRecord(w, fee){
+  const cat = chargeCategoryNow(), sub = chargeSubNameFor('atm');
+  const rec = {amount: fee, category: cat, subCategory: sub, subSubCategory: null, color: getBreakdownColor(cat, sub), method: w.method, note: 'Fee on ' + fmtRupees(w.amount) + ' withdrawal', ts: w.ts, createdAt: Date.now(), fromWithdrawal: w.linkId};
+  if(w.method === 'Bank'){ rec.accountId = w.accountId; rec.accountLabel = w.accountLabel; } else { rec.cardId = w.cardId; rec.cardLabel = w.cardLabel; }
+  return rec;
+}
+function syncWithdrawalFee(w, fee){ // creates, updates or removes the cash-advance / ATM fee expense that belongs to this withdrawal
+  const existing = linkedCharges(w).filter(e => chargeKeyForSub(e.subCategory) === 'atm');
+  if(fee > 0){
+    const rec = withdrawalFeeRecord(w, fee);
+    if(existing.length){ const e = existing[0]; rec.id = e.id; rec.createdAt = e.createdAt; if(e.tagId != null) rec.tagId = e.tagId; expenses[expenses.indexOf(e)] = rec; existing.slice(1).forEach(x => { const i = expenses.indexOf(x); if(i >= 0){ moveToTrash('expense', x, i); expenses.splice(i, 1); } }); }
+    else expenses.unshift(rec);
+  } else existing.forEach(x => { const i = expenses.indexOf(x); if(i >= 0){ moveToTrash('expense', x, i); expenses.splice(i, 1); } });
+  sortExpenses();
+}
+function trashWithdrawalAt(idx, alsoCharges){ // returns the first trash entry (Undo restores the whole group)
+  const w = withdrawals[idx], grp = alsoCharges ? 'wd_' + (w.linkId || Date.now()) : null;
+  const t = moveToTrash('withdrawal', w, idx, grp ? {group: grp} : undefined); withdrawals.splice(idx, 1);
+  if(alsoCharges) linkedCharges(w).forEach(e => { const i = expenses.indexOf(e); if(i >= 0){ moveToTrash('expense', e, i, {group: grp}); expenses.splice(i, 1); } });
+  return t;
+}
+function cashAdvancesAwaitingInterest(cardId){ // card withdrawals from the last 120 days with no interest charge logged yet
+  const cutoff = Date.now() - 120 * 86400000;
+  return withdrawals.filter(w => w.method === 'Credit Card' && w.cardId === cardId && w.ts >= cutoff && !linkedCharges(w).some(e => chargeKeyForSub(e.subCategory) === 'interest'));
+}
+function openChargeExpense(key, o){ // opens Add Expense already filled in as a bank charge
+  const $ = id => document.getElementById(id);
+  addReturnTo = 'withdrawals'; editingIndex = null; editingType = null; resetAddForm(); setAddMode('expense');
+  const cat = chargeCategoryNow(), catSel = $('in-category');
+  if(![...catSel.options].some(x => x.value === cat)) catSel.insertAdjacentHTML('beforeend', `<option value="${escapeAttr(cat)}">${escapeHtml(categoryDisplayName(cat))}</option>`);
+  catSel.value = cat; onCategoryChange();
+  const sub = chargeSubNameFor(key), subSel = $('in-subcategory');
+  if([...subSel.options].some(x => x.value === sub)){ subSel.value = sub; onSubcategorySelectChange(); }
+  selectMethod(o.method);
+  if(o.method === 'Credit Card' && o.cardId != null) $('in-credit-card').value = String(o.cardId);
+  if(o.method === 'Bank' && o.accountId != null) $('in-bank-account').value = String(o.accountId);
+  $('in-note').value = o.note || ''; if(o.ts) $('in-date').value = dateInputValue(o.ts);
+  pendingChargeLink = o.link || null; $('delete-btn').style.display = 'none'; goto('add');
+}
+function openInterestForWithdrawal(i){
+  const w = withdrawals[i]; if(!w) return;
+  if(!w.linkId){ w.linkId = newLinkId(); persist(); }
+  closeModal();
+  openChargeExpense('interest', {method: 'Credit Card', cardId: w.cardId, link: w.linkId, ts: Date.now(), note: 'Interest on ' + fmtRupees(w.amount) + ' cash advance (' + formatDate(w.ts) + ')'});
+}
+function maybeAskForCashAdvanceInterest(cardId){ // after a card bill payment: interest on cash advances builds up daily and shows on the statement
+  const open = cashAdvancesAwaitingInterest(cardId); if(!open.length) return;
+  const card = creditCards.find(c => c.id === cardId), rows = open.slice(0, 3).map(w => `<button type="button" class="save-btn" style="margin-top:8px;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openInterestForWithdrawal(${withdrawals.indexOf(w)})">Log interest on ${fmtRupees(w.amount)} taken ${formatDate(w.ts)}</button>`).join('');
+  openModal('Cash advance interest', card ? card.cardName : '', `<div class="helptext" style="margin:0 0 6px;">Interest on a cash advance starts the day you withdraw and appears on your card statement, so it isn’t in your records yet. If this payment settled it, log the interest charge now.</div>${rows}<button type="button" class="add-link-btn" style="margin-top:10px;" onclick="closeModal()">Not now</button>`);
+}
+// ---- the withdrawal form: a credit card withdrawal can be received as cash or in a bank account ----
+var selectedWithdrawalTo = 'Cash';
+function selectWithdrawalTo(t){ selectedWithdrawalTo = t; refreshWithdrawalDest(); }
+function refreshWithdrawalDest(){
+  const $ = id => document.getElementById(id), card = selectedWithdrawalMethod === 'Credit Card';
+  if($('field-wd-to')) $('field-wd-to').style.display = card ? 'block' : 'none';
+  if(!card) selectedWithdrawalTo = 'Cash';
+  if($('btn-wd-to-cash')){ $('btn-wd-to-cash').classList.toggle('selected', selectedWithdrawalTo === 'Cash'); $('btn-wd-to-bank').classList.toggle('selected', selectedWithdrawalTo === 'Bank'); }
+  const showBank = card && selectedWithdrawalTo === 'Bank', none = bankAccounts.length === 0;
+  if($('field-wd-to-bank')){
+    $('field-wd-to-bank').style.display = showBank ? 'block' : 'none';
+    if(showBank){ const sel = $('in-wd-to-bank'), prev = sel.value; sel.style.display = none ? 'none' : 'block'; $('add-bank-inline-btn-wdto').style.display = none ? 'block' : 'none';
+      if(!none){ sel.innerHTML = bankAccounts.map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`).join(''); if(prev && [...sel.options].some(o => o.value === prev)) sel.value = prev; } }
+  }
+  const help = $('wd-help'); if(help) help.textContent = !card ? 'This money moves into your cash balance automatically. It isn’t counted as an expense.'
+    : (selectedWithdrawalTo === 'Bank' ? 'The money goes into the bank account you choose and the amount owed on the card goes up. It isn’t counted as an expense.' : 'The cash goes into your cash balance and the amount owed on the card goes up. It isn’t counted as an expense.')
+      + ' Interest on a cash advance starts today and shows on your statement later. You’ll be reminded to log it.';
+  const fh = $('wd-fee-help'); if(fh) fh.textContent = `If you were charged a fee, enter it. It is saved as an expense under Bank Charges & Fees › ${chargeSubNameFor('atm')}, billed to the same ${card ? 'card' : 'account'}.`;
+}
+
+// ===================== Spouse payments =====================
+// You send money to your spouse and log it as an expense (Gifts & Donations › Spouse). When they send money back, it is
+// logged as income from "Spouse". The part of it that repays what you sent is saved as a REFUND (so your spending drops);
+// anything beyond that is saved as INCOME. Each piece is credited to the account the money really went to, so balances
+// stay exactly right. Matching is oldest-first, and only against money sent on or before the payment date.
+function isSpouseExpense(e){ return !!e && e.category === 'Gifts & Donations' && e.subCategory === 'Spouse' && !e.fromLoan && Number(e.amount) > 0; }
+function spRound(n){ return Math.round(n * 100) / 100; }
+function ensureExpenseId(e){ if(e.id == null) e.id = 'legacy_' + (e.createdAt || e.ts) + '_' + String(e.amount) + '_' + String(e.category).replace(/[^a-z0-9]/gi, ''); return e.id; }
+function spNewGroupId(){ return 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function spDestLabel(key){
+  key = key || 'Cash';
+  if(key.startsWith('Bank:')){ const a = bankAccounts.find(x => x.id === Number(key.slice(5))); return a ? a.bankName : 'Bank'; }
+  if(key.startsWith('Card:')){ const c = creditCards.find(x => x.id === Number(key.slice(5))); return c ? c.cardName : 'Credit card'; }
+  return 'Cash';
+}
+function spDestOptions(selected, allowCards){
+  const o = (v, label) => `<option value="${escapeAttr(v)}"${v === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+  return o('Cash', 'Cash') + bankAccounts.map(a => o('Bank:' + a.id, a.bankName)).join('') + (allowCards ? creditCards.map(c => o('Card:' + c.id, c.cardName + ' (credit card)')).join('') : '');
+}
+function spIncomeDest(i){ return i.method === 'Bank' && i.accountId != null ? 'Bank:' + i.accountId : 'Cash'; }
+function spSurplusDestDefault(dest, sd){ // income can only land in cash or a bank account
+  const ok = k => k === 'Cash' || (typeof k === 'string' && k.startsWith('Bank:') && bankAccounts.some(a => a.id === Number(k.slice(5))));
+  if(sd && ok(sd)) return sd; if(ok(dest)) return dest; return bankAccounts[0] ? 'Bank:' + bankAccounts[0].id : 'Cash';
+}
+function spApplyIncomeDest(inc, key){
+  if(key.startsWith('Bank:')){ const a = bankAccounts.find(x => x.id === Number(key.slice(5))); inc.method = 'Bank'; inc.accountId = a ? a.id : null; inc.accountLabel = a ? a.bankName : ''; }
+  else inc.method = 'Cash';
+}
+function spExpenseWhere(e){ return e.method === 'Credit Card' ? (e.cardLabel || 'credit card') : e.method === 'Bank' ? (e.accountLabel || 'bank') : 'cash'; }
+function spouseNetExpense(){ // what you have really spent on your spouse: sent minus everything returned
+  return spRound(expenses.filter(isSpouseExpense).reduce((s, e) => s + e.amount, 0) - refunds.filter(r => r.category === 'Gifts & Donations' && r.subCategory === 'Spouse').reduce((s, r) => s + (Number(r.amount) || 0), 0));
+}
+// Money sent that has not been returned yet, oldest first. countRefund decides which existing refunds count as "returned";
+// used = amounts already promised to earlier payments in the same re-match.
+function spouseOpen(dayLimit, countRefund, used){
+  return expenses.filter(isSpouseExpense).filter(e => dayStart(e.ts) <= dayLimit)
+    .sort((a, b) => (a.ts - b.ts) || ((a.createdAt || 0) - (b.createdAt || 0)))
+    .map(e => { const id = ensureExpenseId(e);
+      const done = refunds.filter(r => String(r.originalExpenseId) === String(id) && countRefund(r)).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      return {e, left: spRound(e.amount - done - ((used && used[id]) || 0))}; })
+    .filter(o => o.left > 0.005);
+}
+function planSpousePayment(amount, ts, countRefund, used){
+  let x = spRound(amount); const pieces = [];
+  for(const o of spouseOpen(dayStart(ts), countRefund || (() => true), used)){
+    if(x <= 0.005) break;
+    const take = Math.min(o.left, x);
+    pieces.push({e: o.e, amt: spRound(take), net: spRound(o.left - take)}); x = spRound(x - take);
+  }
+  return {pieces, surplus: x > 0.005 ? x : 0};
+}
+// Turns a plan into records. Pieces that repay go out as refunds to `dest`; the surplus becomes income in cash or a bank account.
+function buildSpouseRecords(p){
+  const out = {refunds: [], income: null}, sdKey = spSurplusDestDefault(p.dest, p.sd);
+  const meta = () => ({g: p.g, dest: p.dest, sd: p.plan.surplus > 0 ? sdKey : null, n: p.note || ''});
+  p.plan.pieces.forEach(pc => {
+    const rec = {id: nextRefundId++, type: 'refund', amount: pc.amt, ts: p.ts, category: pc.e.category, subCategory: pc.e.subCategory || null, tagId: pc.e.tagId ?? null,
+      note: p.note ? 'Returned by Spouse · ' + p.note : 'Returned by Spouse', originalExpenseId: ensureExpenseId(pc.e), createdAt: Date.now(), sp: meta()};
+    applyRefundTo(rec, p.dest); out.refunds.push(rec);
+  });
+  if(p.plan.surplus > 0){
+    const inc = {amount: p.plan.surplus, source: 'Spouse', note: p.note || '', ts: p.ts};
+    spApplyIncomeDest(inc, sdKey); if(p.plan.pieces.length) inc.sp = meta(); out.income = inc;
+  }
+  return out;
+}
+function spouseGroups(){ // every matched payment, rebuilt from the records that carry its group id
+  const map = new Map(), get = sp => { if(!map.has(sp.g)) map.set(sp.g, {g: sp.g, dest: sp.dest || 'Cash', sd: sp.sd || null, n: sp.n || '', ts: null, refunds: [], income: null}); return map.get(sp.g); };
+  refunds.forEach(r => { if(r.sp && r.sp.g){ const p = get(r.sp); p.refunds.push(r); p.ts = p.ts == null ? r.ts : Math.min(p.ts, r.ts); } });
+  incomes.forEach(i => { if(i.sp && i.sp.g){ const p = get(i.sp); p.income = i; p.ts = p.ts == null ? i.ts : Math.min(p.ts, i.ts); } });
+  return [...map.values()];
+}
+function spGroupAmount(g){ return spRound(g.refunds.reduce((s, r) => s + (Number(r.amount) || 0), 0) + (g.income ? Number(g.income.amount) || 0 : 0)); }
+
+// ---- saving a new Spouse payment (from the income form) or an edited one ----
+let pendingSpouse = null;
+function startSpousePayment(p){
+  const countRefund = p.replaceG ? (r => !(r.sp && r.sp.g === p.replaceG)) : (() => true); // an edited payment does not count against itself
+  pendingSpouse = Object.assign({}, p, {plan: planSpousePayment(p.amount, p.ts, countRefund)});
+  if(pendingSpouse.plan.pieces.length === 0 && !p.dest.startsWith('Card:')){ confirmSpousePayment('match'); return; } // nothing to offset: an ordinary income
+  openSpousePreview();
+}
+function openSpousePreview(){
+  const p = pendingSpouse, pl = p.plan, isCard = p.dest.startsWith('Card:');
+  const offset = spRound(pl.pieces.reduce((s, x) => s + x.amt, 0)), netBefore = spouseNetExpense() + (p.replaceG ? spRound(((spouseGroups().find(g => g.g === p.replaceG) || {refunds: []}).refunds).reduce((s, r) => s + r.amount, 0)) : 0);
+  const lines = pl.pieces.map(pc => `<div class="meta" style="margin:5px 0;">↩ ${fmt(pc.amt)} repays the ${fmt(pc.e.amount)} you sent on ${formatDate(pc.e.ts)} (${escapeHtml(spExpenseWhere(pc.e))}) · ${pc.net > 0.005 ? fmt(pc.net) + ' still not returned' : 'now fully returned'}</div>`).join('');
+  const needSelect = pl.surplus > 0 || (isCard && pl.pieces.length === 0); // a card that exactly repays needs no extra question
+  const selLabel = isCard ? (pl.surplus > 0 ? `Income ${fmt(pl.surplus)} — a credit card can’t hold income. Where did it go?` : `A credit card can’t hold income. Where did ${fmt(p.amount)} go?`) : `Income ${fmt(pl.surplus)} received in`;
+  const select = needSelect ? `<div class="field" style="margin-top:10px;"><label for="sp-surplus-dest">${selLabel}</label><select id="sp-surplus-dest">${spDestOptions(spSurplusDestDefault(p.dest, p.sd), false)}</select></div>` : '';
+  const summary = pl.pieces.length ? `<div class="helptext" style="margin:8px 0;">Spent on spouse (sent minus returned): <b>${fmt(netBefore)}</b> → <b>${fmt(spRound(netBefore - offset))}</b>. Your balances get the full ${fmt(p.amount)} in ${escapeHtml(spDestLabel(p.dest))}.</div>` : '';
+  p.previewShown = true; // the picker below only counts if it was really shown for THIS payment (a hidden modal keeps its old HTML)
+  openModal('Spouse payment ' + fmt(p.amount), pl.pieces.length ? 'Matched against money you sent' : 'Nothing to offset yet', `${lines}${summary}${select}
+    <button type="button" class="save-btn" style="margin-top:12px;" onclick="confirmSpousePayment('match')">${pl.pieces.length ? 'Save' : 'Save as income'}</button>
+    ${(pl.pieces.length && (!isCard || needSelect)) ? `<button type="button" class="add-link-btn" style="margin-top:8px;" onclick="confirmSpousePayment('plain')">Not a repayment — save all as income</button>` : ''}
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">Cancel</button>`);
+}
+function removeSpouseGroupRecords(g){
+  refunds = refunds.filter(r => !(r.sp && r.sp.g === g)); incomes = incomes.filter(i => !(i.sp && i.sp.g === g));
+}
+function confirmSpousePayment(mode){
+  const p = pendingSpouse; if(!p) return;
+  const sel = p.previewShown ? document.getElementById('sp-surplus-dest') : null, sdKey = sel ? sel.value : null;
+  if(p.replaceG) removeSpouseGroupRecords(p.replaceG);
+  let offset = 0, surplus = 0;
+  if(mode === 'plain'){
+    const inc = {amount: p.amount, source: 'Spouse', note: p.note || '', ts: p.ts, spSkip: true}; spApplyIncomeDest(inc, spSurplusDestDefault(p.dest, sdKey)); incomes.unshift(inc); surplus = p.amount;
+  } else {
+    const built = buildSpouseRecords({g: p.replaceG || spNewGroupId(), ts: p.ts, dest: p.dest, sd: sdKey, note: p.note, plan: p.plan});
+    built.refunds.forEach(r => refunds.unshift(r)); if(built.income) incomes.unshift(built.income);
+    offset = spRound(built.refunds.reduce((s, r) => s + r.amount, 0)); surplus = built.income ? built.income.amount : 0;
+  }
+  sortIncomes(); persist(); pendingSpouse = null; closeModal();
+  if(p.fromForm){ editingIndex = null; editingType = null; goto('income-history'); } else refreshAllViews();
+  showToast(mode === 'plain' || !offset ? 'Spouse payment saved' : 'Spouse payment matched', mode === 'plain' || !offset ? fmt(p.amount) + ' added as income' : `${fmt(offset)} repays what you sent · spent on spouse now ${fmt(spouseNetExpense())}${surplus > 0 ? ' · income ' + fmt(surplus) : ''}`);
+}
+
+// ---- viewing, editing and deleting a matched payment ----
+function openSpousePaymentEditor(g){
+  const grp = spouseGroups().find(x => x.g === g); if(!grp){ showToast('Not found', 'That Spouse payment no longer exists.'); return; }
+  const amt = spGroupAmount(grp), off = spRound(grp.refunds.reduce((s, r) => s + r.amount, 0));
+  openModal('Spouse payment', formatDate(grp.ts), `<div class="helptext" style="margin:0 0 10px;">${fmt(amt)} received in ${escapeHtml(spDestLabel(grp.dest))} · ${fmt(off)} repays what you sent${grp.income ? ' · income ' + fmt(grp.income.amount) + ' in ' + escapeHtml(spDestLabel(spIncomeDest(grp.income))) : ''}</div>
+    <div class="field"><label for="spe-amt">Amount received</label><input type="number" id="spe-amt" min="0.01" step="0.01" value="${amt}"></div>
+    <div class="field"><label for="spe-date">Date</label><input type="date" id="spe-date" value="${dateInputValue(grp.ts)}"></div>
+    <div class="field"><label for="spe-dest">Received in</label><select id="spe-dest">${spDestOptions(grp.dest, true)}</select></div>
+    <div class="field"><label for="spe-note">Note</label><input type="text" id="spe-note" maxlength="80" value="${escapeAttr(grp.n)}"></div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="saveSpousePaymentEdit('${escapeAttr(g)}')">Save changes</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;color:var(--coral,#E5484D);" onclick="deleteSpousePayment('${escapeAttr(g)}')">Delete this payment</button>`);
+}
+function saveSpousePaymentEdit(g){
+  const amount = parseFloat(document.getElementById('spe-amt').value), dateVal = document.getElementById('spe-date').value || todayStr();
+  if(!(amount > 0)){ alert('Enter an amount greater than zero.'); return; }
+  const old = spouseGroups().find(x => x.g === g); if(!old) return;
+  const sameDay = dateVal === dateInputValue(old.ts);
+  startSpousePayment({amount, ts: sameDay ? old.ts : refundDateTs(dateVal), dest: document.getElementById('spe-dest').value, note: document.getElementById('spe-note').value.trim(), replaceG: g, sd: old.sd});
+}
+function deleteSpousePayment(g){
+  const grp = spouseGroups().find(x => x.g === g); if(!grp) return;
+  if(!confirm('Delete this Spouse payment? The money you sent stays as an expense.')) return;
+  const tag = 'grp_' + g; let first = null;
+  grp.refunds.forEach(r => { const i = refunds.indexOf(r); if(i >= 0){ const t = moveToTrash('refund', r, i, {group: tag}); first = first || t; refunds.splice(i, 1); } });
+  if(grp.income){ const i = incomes.indexOf(grp.income); if(i >= 0){ const t = moveToTrash('income', grp.income, i, {group: tag}); first = first || t; incomes.splice(i, 1); } }
+  persist(); closeModal(); refreshAllViews(); if(first) trashToast('Spouse payment', first);
+}
+
+// ---- re-match: fixes entries made out of order (e.g. the repayment was logged before the money sent) ----
+function buildSpouseRematch(){
+  const pays = spouseGroups().map(g => ({g: g.g, amt: spGroupAmount(g), ts: g.ts, dest: g.dest, sd: g.sd, n: g.n, refunds: g.refunds, income: g.income, order: Math.min(...g.refunds.map(r => r.createdAt || 0), g.income ? (g.income.createdAt || 0) : Infinity)}))
+    .concat(incomes.filter(i => i.source === 'Spouse' && !i.sp && !i.spSkip && !i.fromLoan && !i.fromRecurring && Number(i.amount) > 0)
+      .map(i => ({g: null, amt: Number(i.amount), ts: i.ts, dest: spIncomeDest(i), sd: null, n: i.note || '', refunds: [], income: i, order: i.createdAt || 0})))
+    .sort((a, b) => (a.ts - b.ts) || (a.order - b.order));
+  const used = {}, countManual = r => !r.sp;
+  pays.forEach(p => {
+    p.plan = planSpousePayment(p.amt, p.ts, countManual, used);
+    p.plan.pieces.forEach(pc => { used[pc.e.id] = spRound((used[pc.e.id] || 0) + pc.amt); });
+    const now = {}; p.refunds.forEach(r => { const k = String(r.originalExpenseId); now[k] = spRound((now[k] || 0) + (Number(r.amount) || 0)); });
+    const nowSurplus = p.income ? Number(p.income.amount) || 0 : 0, next = {}; p.plan.pieces.forEach(pc => { next[String(pc.e.id)] = spRound((next[String(pc.e.id)] || 0) + pc.amt); });
+    const keys = new Set([...Object.keys(now), ...Object.keys(next)]);
+    p.changed = [...keys].some(k => Math.abs((now[k] || 0) - (next[k] || 0)) > 0.005) || Math.abs(nowSurplus - p.plan.surplus) > 0.005;
+  });
+  return {pays, changed: pays.filter(p => p.changed)};
+}
+function spouseRematchWouldChange(){ try{ return buildSpouseRematch().changed.length > 0; }catch(e){ return false; } }
+function openSpouseRematch(){
+  const r = buildSpouseRematch();
+  if(!r.pays.length){ openModal('Re-match Spouse payments', 'Nothing to match', `<div class="helptext" style="margin:0;">There are no payments from your spouse yet. Log one under Income › Spouse and it will be matched against the money you sent.</div><button type="button" class="save-btn" style="margin-top:12px;" onclick="closeModal()">OK</button>`); return; }
+  if(!r.changed.length){ openModal('Re-match Spouse payments', 'Everything already matches', `<div class="helptext" style="margin:0;">${r.pays.length} payment${r.pays.length === 1 ? '' : 's'} checked. Spent on spouse (sent minus returned): <b>${fmt(spouseNetExpense())}</b>.</div><button type="button" class="save-btn" style="margin-top:12px;" onclick="closeModal()">OK</button>`); return; }
+  const removedRef = r.changed.reduce((s, p) => s + p.refunds.reduce((x, y) => x + y.amount, 0), 0), addedRef = r.changed.reduce((s, p) => s + p.plan.pieces.reduce((x, y) => x + y.amt, 0), 0);
+  const incBefore = r.changed.reduce((s, p) => s + (p.income ? p.income.amount : 0), 0), incAfter = r.changed.reduce((s, p) => s + p.plan.surplus, 0);
+  const rows = r.changed.slice(0, 8).map(p => { const off = spRound(p.plan.pieces.reduce((s, x) => s + x.amt, 0));
+    return `<div class="meta" style="margin:5px 0;">${formatDate(p.ts)} · ${fmt(p.amt)} to ${escapeHtml(spDestLabel(p.dest))}: ${off > 0 ? fmt(off) + ' repays what you sent' : 'plain income'}${p.plan.surplus > 0 && off > 0 ? ' + ' + fmt(p.plan.surplus) + ' income' : ''}${p.plan.surplus > 0 && p.dest.startsWith('Card:') && !p.sd ? ' (extra goes to ' + escapeHtml(spDestLabel(spSurplusDestDefault(p.dest, null))) + ')' : ''}</div>`; }).join('');
+  openModal('Re-match Spouse payments', `${r.changed.length} payment${r.changed.length === 1 ? '' : 's'} will change`, `${rows}${r.changed.length > 8 ? `<div class="meta">…and ${r.changed.length - 8} more</div>` : ''}
+    <div class="helptext" style="margin:10px 0;">Spent on spouse: <b>${fmt(spouseNetExpense())}</b> → <b>${fmt(spRound(spouseNetExpense() + removedRef - addedRef))}</b>. Income from Spouse: <b>${fmt(incBefore)}</b> → <b>${fmt(incAfter)}</b>. Account balances do not change.</div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="applySpouseRematch()">Apply</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">Cancel</button>`);
+}
+function applySpouseRematch(){
+  const r = buildSpouseRematch(); if(!r.changed.length){ closeModal(); return; }
+  const removed = {refunds: [], incomes: []}, added = {refunds: [], incomes: []};
+  r.changed.forEach(p => {
+    p.refunds.forEach(x => { const i = refunds.indexOf(x); if(i >= 0){ refunds.splice(i, 1); removed.refunds.push(x); } });
+    if(p.income){ const i = incomes.indexOf(p.income); if(i >= 0){ incomes.splice(i, 1); removed.incomes.push(p.income); } }
+    const built = buildSpouseRecords({g: p.g || spNewGroupId(), ts: p.ts, dest: p.dest, sd: p.sd, note: p.n, plan: p.plan});
+    built.refunds.forEach(x => { refunds.unshift(x); added.refunds.push(x); }); if(built.income){ incomes.unshift(built.income); added.incomes.push(built.income); }
+  });
+  sortIncomes(); persist(); closeModal(); refreshAllViews();
+  showToast('Spouse payments re-matched', `${r.changed.length} updated · spent on spouse now ${fmt(spouseNetExpense())}`, () => {
+    refunds = refunds.filter(x => !added.refunds.includes(x)).concat(removed.refunds); incomes = incomes.filter(x => !added.incomes.includes(x)).concat(removed.incomes);
+    sortIncomes(); persist(); refreshAllViews(); hideToast();
+  }, 'Undo');
+}
+
+// ===================== Income sources: add / rename / hide / merge (same as categories) =====================
+function baseIncomeSources(){ return ['Salary', 'Business Income', 'Gift / Received from Someone', 'Interest / Dividend', 'Refund', 'Spouse']; }
+function incomeSourceIcon(n){ return ({'Salary': '💼', 'Business Income': '🏪', 'Gift / Received from Someone': '🎁', 'Interest / Dividend': '📈', 'Refund': '↩️', 'Spouse': '💝'})[n] || '💵'; }
+function reservedIncomeName(n){ return ['others', 'bank transfer', 'loan forgiven'].includes(String(n).trim().toLowerCase()); }
+function incomeSourcesAll(){ // built-in + yours + anything already in your income entries or schedules (so nothing ever drops out of reports)
+  const cfg = customCategoryConfig, retired = new Set(cfg.incRetired || []), out = [];
+  const add = (n, force) => { if(typeof n !== 'string' || !n.trim() || reservedIncomeName(n) || out.includes(n) || (!force && retired.has(n))) return; out.push(n); };
+  baseIncomeSources().forEach(n => add(n)); (cfg.incAdded || []).forEach(n => add(n));
+  incomes.forEach(i => { if(i && !i.fromLoan) add(i.source, true); });
+  recurring.forEach(r => { if(r && r.type === 'income') add(r.source, true); });
+  return out;
+}
+function incomeSourceNameTaken(name, except){ const l = name.toLowerCase(); return reservedIncomeName(name) || incomeSourcesAll().some(n => n !== except && n.toLowerCase() === l); }
+function incomeSourceInDropdown(name){ const sel = document.getElementById('in-income-source'); return !!sel && [...sel.options].some(o => o.value === name && o.value !== 'Others' && o.value !== 'Bank Transfer'); }
+function refreshIncomeSourceDropdown(){
+  const sel = document.getElementById('in-income-source'); if(!sel) return;
+  const prev = sel.value, hidden = new Set(customCategoryConfig.incHidden || []), base = baseIncomeSources();
+  const names = incomeSourcesAll().filter(n => !hidden.has(n)), ordered = [...names.filter(n => base.includes(n)), ...names.filter(n => !base.includes(n)).sort((a, b) => a.localeCompare(b))];
+  sel.innerHTML = ordered.concat(['Bank Transfer', 'Others']).map(n => `<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join('');
+  sel.value = [...sel.options].some(o => o.value === prev) ? prev : (ordered[0] || 'Others');
+  try{ applyIncomeSourceLock(); }catch(e){}
+}
+function ensureIncomeSourceOption(name){ // an income in a hidden source must still show it when edited
+  const sel = document.getElementById('in-income-source'); if(!sel || !name || reservedIncomeName(name)) return;
+  if(![...sel.options].some(o => o.value === name)) sel.insertAdjacentHTML('afterbegin', `<option value="${escapeAttr(name)}">${escapeHtml(name)} (hidden)</option>`);
+}
+function setIncomeSourceDefault(){
+  const sel = document.getElementById('in-income-source'); if(!sel) return;
+  const o = [...sel.options].find(x => x.value === 'Salary') || [...sel.options].find(x => x.value !== 'Bank Transfer');
+  sel.value = o ? o.value : 'Others';
+}
+function moveIncomeSource(from, to){
+  const mv = o => { if(o && o.source === from) o.source = to; };
+  incomes.forEach(mv); recurring.forEach(r => { if(r && r.type === 'income') mv(r); });
+  (typeof quickAdds !== 'undefined' ? quickAdds : []).forEach(q => { if(q && q.type === 'income') mv(q); });
+  trash.forEach(t => { if(t && t.kind === 'income' && t.record) mv(t.record); });
+  try{ sortIncomes(); }catch(e){}
+}
+function retireIncomeSource(name){
+  const cfg = customCategoryConfig, i = (cfg.incAdded || []).indexOf(name);
+  if(i >= 0) cfg.incAdded.splice(i, 1);
+  if(baseIncomeSources().includes(name)) cfg.incRetired = [...new Set([...(cfg.incRetired || []), name])];
+  cfg.incHidden = (cfg.incHidden || []).filter(x => x !== name);
+}
+function incomeSourceStats(name){
+  const mine = incomes.filter(i => i && i.source === name);
+  return {n: mine.length, total: mine.reduce((s, i) => s + (Number(i.amount) || 0), 0), rec: recurring.filter(r => r && r.type === 'income' && r.source === name).length};
+}
+function catMgrTabs(kind){
+  const b = (k, label) => `<button type="button" class="save-btn" style="flex:1;margin-top:0;padding:9px;${kind === k ? '' : 'background:var(--surface);color:var(--text);border:1px solid var(--border);'}" onclick="openCategoryManager('${k}')">${label}</button>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:12px;">${b('expense', 'Expense')}${b('income', 'Income')}</div>`;
+}
+function openIncomeSourceManager(){
+  const hidden = new Set(customCategoryConfig.incHidden || []), base = baseIncomeSources();
+  const rows = incomeSourcesAll().sort((a, b) => a.localeCompare(b)).map(name => { const st = incomeSourceStats(name);
+    return `<div class="list-row" style="${hidden.has(name) ? 'opacity:.6;' : ''}" data-src="${escapeAttr(name)}" onclick="openIncomeSourceDetail(this.dataset.src)"><div class="info"><div class="name">${escapeHtml(incomeSourceIcon(name) + ' ' + name)}${hidden.has(name) ? ' <span class="tag-small">· Hidden</span>' : ''}${base.includes(name) ? '' : ' <span class="tag-small">· Yours</span>'}</div><div class="sub">${st.n} entr${st.n === 1 ? 'y' : 'ies'}</div></div><div class="sl-chevron">›</div></div>`; }).join('');
+  openModal('Categories & Subcategories', 'Add, rename, hide or merge', `${catMgrTabs('income')}<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="save-btn" style="flex:1;margin-top:0;" onclick="openAddIncomeSourceModal()">＋ New income source</button><button type="button" class="save-btn" style="flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openMergeIncomeSourceModal()">⇄ Merge two</button></div><div class="helptext" style="margin:0 0 8px;">Hidden sources stay in your reports but are left out of the list when you add new income. “Bank Transfer” and “Others” are built in and can’t be changed.</div><div style="max-height:46vh;overflow-y:auto;">${rows}</div>`);
+}
+function openAddIncomeSourceModal(){
+  openModal('New income source', 'Create your own', `<div class="field"><label for="nis-name">Name</label><input type="text" id="nis-name" maxlength="36" placeholder="e.g. Freelance"></div><div class="err" id="nis-err"></div><button type="button" class="save-btn" style="margin-top:0;" onclick="saveNewIncomeSource()">Add income source</button><button type="button" class="add-link-btn" style="margin-top:8px;" onclick="openCategoryManager('income')">← Back</button>`);
+}
+function saveNewIncomeSource(){
+  const name = document.getElementById('nis-name').value.trim().replace(/\s+/g, ' '), err = document.getElementById('nis-err'), cfg = customCategoryConfig;
+  if(!name){ err.textContent = 'Enter a name.'; err.style.display = 'block'; return; }
+  if(incomeSourceNameTaken(name)){ err.textContent = reservedIncomeName(name) ? 'That name is built in. Pick another.' : 'An income source with that name already exists.'; err.style.display = 'block'; return; }
+  cfg.incAdded = [...(cfg.incAdded || []), name]; cfg.incRetired = (cfg.incRetired || []).filter(x => x !== name); cfg.incHidden = (cfg.incHidden || []).filter(x => x !== name);
+  afterCategoryChange(); openCategoryManager('income'); showToast('Income source added', name);
+}
+let pendingIncomeSource = null;
+function openIncomeSourceDetail(name){
+  const hid = (customCategoryConfig.incHidden || []).includes(name), st = incomeSourceStats(name);
+  const btn = 'flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);';
+  openModal(incomeSourceIcon(name) + ' ' + name, hid ? 'Hidden from the income list' : 'Active income source', `
+    <div class="helptext" style="margin:0 0 12px;">${st.n} income entr${st.n === 1 ? 'y' : 'ies'}${st.rec ? ' · ' + st.rec + ' recurring' : ''}${st.n ? ' · ' + fmt(st.total) + ' in total' : ''}</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="save-btn" style="${btn}" data-src="${escapeAttr(name)}" onclick="openRenameIncomeSourceModal(this.dataset.src)">Rename</button>
+    <button type="button" class="save-btn" style="${btn}" data-src="${escapeAttr(name)}" onclick="toggleHideIncomeSource(this.dataset.src)">${hid ? 'Unhide' : 'Hide'}</button></div>
+    <button type="button" class="add-link-btn" style="margin-top:0;" onclick="openCategoryManager('income')">← Back to income sources</button>`);
+}
+function toggleHideIncomeSource(name){ const cfg = customCategoryConfig, l = cfg.incHidden || [], i = l.indexOf(name); if(i >= 0) l.splice(i, 1); else l.push(name); cfg.incHidden = l; afterCategoryChange(); openIncomeSourceDetail(name); }
+function openRenameIncomeSourceModal(name){
+  pendingIncomeSource = name;
+  openModal('Rename income source', name, `<div class="field"><label for="ris-name">New name</label><input type="text" id="ris-name" maxlength="36"></div><div class="helptext" style="margin:0 0 10px;">Every income entry and recurring income with this source moves to the new name.</div><div class="err" id="ris-err"></div><button type="button" class="save-btn" style="margin-top:0;" onclick="saveRenameIncomeSource()">Rename everywhere</button>`);
+  document.getElementById('ris-name').value = name;
+}
+function saveRenameIncomeSource(){
+  const old = pendingIncomeSource, nn = document.getElementById('ris-name').value.trim().replace(/\s+/g, ' '), err = document.getElementById('ris-err'), cfg = customCategoryConfig;
+  if(!nn){ err.textContent = 'Enter a name.'; err.style.display = 'block'; return; }
+  if(old === 'Spouse'){ err.textContent = 'Spouse is used to match payments from your spouse, so it can’t be renamed.'; err.style.display = 'block'; return; }
+  if(nn === old){ openIncomeSourceDetail(old); return; }
+  if(incomeSourceNameTaken(nn, old)){ err.textContent = reservedIncomeName(nn) ? 'That name is built in. Pick another.' : 'That name already exists. Use Merge instead.'; err.style.display = 'block'; return; }
+  const wasHidden = (cfg.incHidden || []).includes(old), ai = (cfg.incAdded || []).indexOf(old);
+  moveIncomeSource(old, nn);
+  if(ai >= 0) cfg.incAdded[ai] = nn;
+  else { cfg.incAdded = [...(cfg.incAdded || []), nn]; if(baseIncomeSources().includes(old)) cfg.incRetired = [...new Set([...(cfg.incRetired || []), old])]; }
+  cfg.incRetired = (cfg.incRetired || []).filter(x => x !== nn);
+  cfg.incHidden = (cfg.incHidden || []).filter(x => x !== old && x !== nn); if(wasHidden) cfg.incHidden.push(nn);
+  afterCategoryChange(); openIncomeSourceDetail(nn); showToast('Income source renamed', old + ' → ' + nn);
+}
+function openMergeIncomeSourceModal(){
+  const opts = incomeSourcesAll().sort((a, b) => a.localeCompare(b)).map(n => `<option value="${escapeAttr(n)}">${escapeHtml(incomeSourceIcon(n) + ' ' + n)}</option>`).join('');
+  openModal('Merge income sources', 'Move everything from one into the other', `<div class="field"><label for="mis-from">Merge this one (it will disappear)</label><select id="mis-from">${opts}</select></div><div class="field"><label for="mis-to">Into</label><select id="mis-to">${opts}</select></div><div class="err" id="mis-err"></div><button type="button" class="save-btn" style="margin-top:0;" onclick="executeMergeIncomeSources()">Merge</button><button type="button" class="add-link-btn" style="margin-top:8px;" onclick="openCategoryManager('income')">← Back</button>`);
+}
+function executeMergeIncomeSources(){
+  const from = document.getElementById('mis-from').value, to = document.getElementById('mis-to').value, err = document.getElementById('mis-err');
+  if(from === to){ err.textContent = 'Pick two different income sources.'; err.style.display = 'block'; return; }
+  if(from === 'Spouse'){ err.textContent = 'Spouse is used to match payments from your spouse, so it can’t be merged away. Merge into it instead.'; err.style.display = 'block'; return; }
+  if(!confirm(`Move all income entries and recurring income from “${from}” into “${to}”? “${from}” will then disappear.`)) return;
+  moveIncomeSource(from, to); retireIncomeSource(from);
+  afterCategoryChange(); openCategoryManager('income'); showToast('Income sources merged', from + ' → ' + to);
 }
 function openAddCategoryModal(){
   openModal('New category', 'Create your own', `<div class="field"><label for="nc-name">Name</label><input type="text" id="nc-name" maxlength="36" placeholder="e.g. Fitness & Gym"></div>
@@ -4479,6 +5070,7 @@ function openMergeCategoryModal(){
 function executeMergeCategories(){
   const from = document.getElementById('mc-from').value, to = document.getElementById('mc-to').value, err = document.getElementById('mc-err');
   if(from === to){ err.textContent = 'Pick two different categories.'; err.style.display = 'block'; return; }
+  const blocked = mergeBlockedByCharges(from, to); if(blocked){ err.textContent = `${blocked} expense${blocked === 1 ? '' : 's'} in “${from}” were paid in a way that doesn’t fit ${to} (charges are billed to a bank account or card). Change those first.`; err.style.display = 'block'; return; }
   if(!confirm(`Move all expenses, refunds, budgets and shortcuts from “${from}” into “${to}”? “${from}” will then disappear.`)) return;
   mergeCategoryData(from, to, true); retireCategory(from); customCategoryConfig.renamed[from] = to;
   afterCategoryChange(); openCategoryManager(); showToast('Categories merged', from + ' → ' + to);
@@ -4498,12 +5090,13 @@ function saveSubForm(){
     if(promotedSubcategories[cat]) promotedSubcategories[cat] = promotedSubcategories[cat].map(x => x === old ? nn : x);
     const added = cfg.subAdded[cat] || [], i = added.indexOf(old);
     if(i >= 0) added[i] = nn; else { cfg.subAdded[cat] = added.concat([nn]); cfg.subHidden[cat] = [...(cfg.subHidden[cat] || []), old]; }
+    if(isChargeCategory(cat)){ const key = chargeKeyForSub(old); if(key){ cfg.subRules = cfg.subRules || {}; cfg.subRules[nn] = key; delete cfg.subRules[old]; } } // a renamed fee keeps its payment rule
   } else { cfg.subAdded[cat] = [...(cfg.subAdded[cat] || []), nn]; cfg.subHidden[cat] = (cfg.subHidden[cat] || []).filter(x => x !== nn); }
   afterCategoryChange(); openCategoryDetailModal(cat);
 }
 function hideSub(cat, sub){ const cfg = customCategoryConfig; cfg.subHidden[cat] = [...new Set([...(cfg.subHidden[cat] || []), sub])]; if(promotedSubcategories[cat]) promotedSubcategories[cat] = promotedSubcategories[cat].filter(x => x !== sub); afterCategoryChange(); openCategoryDetailModal(cat); }
 function unhideSub(cat, sub){ const cfg = customCategoryConfig; cfg.subHidden[cat] = (cfg.subHidden[cat] || []).filter(x => x !== sub); if(!(cfg.subAdded[cat] || []).includes(sub) && !(BASE_SUB_OPTIONS[cat] || []).includes(sub)) cfg.subAdded[cat] = [...(cfg.subAdded[cat] || []), sub]; afterCategoryChange(); openCategoryDetailModal(cat); }
-function renderCatsSummary(){ const el = document.getElementById('settings-cats-sub'); if(!el) return; const c = customCategoryConfig, n = (c.added || []).length, h = (c.hidden || []).length; el.textContent = (n || h) ? `${n} of your own${h ? ' · ' + h + ' hidden' : ''}` : 'Add, rename, hide or merge categories'; }
+function renderCatsSummary(){ const el = document.getElementById('settings-cats-sub'); if(!el) return; const c = customCategoryConfig, n = (c.added || []).length + (c.incAdded || []).length, h = (c.hidden || []).length + (c.incHidden || []).length; el.textContent = (n || h) ? `${n} of your own${h ? ' · ' + h + ' hidden' : ''}` : 'Expense categories and income sources: add, rename, hide or merge'; }
 // ===== js/130-split-expenses.js =====
 // Split one purchase across categories
 // ================= Split one purchase across categories =================
@@ -4523,6 +5116,7 @@ function syncSplitFieldVisibility(){
 }
 function toggleSplitMode(){
   if(addMode !== 'expense') return;
+  if(!splitModeOn && isChargeCategory(document.getElementById('in-category').value)){ alert('Bank charges and fees can’t be part of a split purchase. Log them as their own expense.'); return; }
   splitModeOn = !splitModeOn;
   const tg = document.getElementById('tg-split'); tg.classList.toggle('on', splitModeOn); tg.setAttribute('aria-checked', String(splitModeOn));
   document.getElementById('split-builder').style.display = splitModeOn ? 'block' : 'none';
@@ -4537,7 +5131,7 @@ function toggleSplitMode(){
 function renderSplitLines(){
   const host = document.getElementById('split-lines'); if(!host) return;
   host.innerHTML = splitLines.map((ln, idx) => {
-    const cats = selectableCategories.slice().sort((a, b) => a.localeCompare(b)); if(!cats.includes(ln.category)) cats.push(ln.category); // a hidden category on an old split line stays selectable
+    const cats = selectableCategories.filter(c => !isChargeCategory(c)).sort((a, b) => a.localeCompare(b)); if(!cats.includes(ln.category)) cats.push(ln.category); // a hidden category on an old split line stays selectable
     const subs = catSubs(ln.category);
     return `<div class="split-line"><div class="split-line-top">
       <select onchange="onSplitLineCatChange(${idx},this.value)" aria-label="Split category ${idx + 1}">${cats.map(c => `<option value="${escapeAttr(c)}" ${c === ln.category ? 'selected' : ''}>${escapeHtml(categoryDisplayName(c))}</option>`).join('')}</select>
@@ -4581,6 +5175,7 @@ function openEditSplitExpense(items){
 function saveSplitExpense(total){
   if(splitLines.length < 2){ alert('Add at least two parts.'); return; }
   const parsed = splitLines.map(l => Object.assign({}, l, {num: parseFloat(l.amount)}));
+  if(parsed.some(l => isChargeCategory(l.category))){ alert('Bank charges and fees can’t be part of a split purchase. Log them as their own expense.'); return; }
   if(parsed.some(l => !(l.num > 0))){ alert('Every part needs an amount greater than 0.'); return; }
   const sum = Math.round(parsed.reduce((s, l) => s + l.num, 0) * 100) / 100;
   if(Math.abs(sum - total) >= 0.01){ alert(`The parts add up to ${fmtRupees(sum)}, but the payment is ${fmtRupees(total)}.`); return; }
@@ -4657,9 +5252,10 @@ function onBulkCatChange(){
   w.style.display = subs.length ? 'block' : 'none'; sel.innerHTML = '<option value="">None</option>' + subs.map(x => `<option value="${escapeAttr(x)}">${escapeHtml(subcategoryDisplayName(x))}</option>`).join('');
 }
 function applyBulkCategory(){
-  const cat = document.getElementById('bk-cat').value, sub = document.getElementById('bk-sub').value; let n = 0;
-  aeSelected().filter(aeEligible).forEach(e => { e.category = cat; e.subCategory = sub || null; e.subSubCategory = null; e.color = getBreakdownColor(cat, e.subCategory); n++; }); // the third level belonged to the old sub-category
-  persist(); closeModal(); exitAeSelectMode(); afterBulkChange(); showToast('Category updated', `${n} expense${n === 1 ? '' : 's'} moved to ${cat}`);
+  const cat = document.getElementById('bk-cat').value, sub = document.getElementById('bk-sub').value;
+  const {n, skipped} = bulkMoveToCategory(aeSelected().filter(aeEligible), cat, sub);
+  persist(); closeModal(); exitAeSelectMode(); afterBulkChange();
+  showToast('Category updated', `${n} expense${n === 1 ? '' : 's'} moved to ${cat}${skipped ? ` · ${skipped} skipped: ${skipped === 1 ? 'its' : 'their'} payment method doesn’t fit this charge` : ''}`);
 }
 function openBulkTagModal(){
   const ok = aeSelected().filter(aeEligible); if(!ok.length){ alert('Card-bill payments and loan entries can’t be tagged.'); return; }
@@ -4993,7 +5589,7 @@ function saveRefund(expenseIndex, linked){
   showToast('Refund saved',fmt(amount)+' recorded as a refund, not income. Added to your balance.');
 }
 function renderRefundHistory(){
-  const body=refunds.map(r=>`<div class="expense-row"><div class="dot" style="background:#2E7D5B"></div><div class="info"><div class="cat">↩ Refund · ${escapeAttr(r.category)}</div><div class="meta">${formatDate(r.ts)}${r.note?' · '+escapeAttr(r.note):''}${r.originalExpenseId?' · Linked to purchase':' · Independent refund'}${escapeAttr(refundDestLabel(r))}</div></div><div class="amt">+${fmt(r.amount)}</div>${!r.originalExpenseId?`<button class="edit" onclick="linkIndependentRefund(${r.id})" title="Link original expense">↗</button>`:''}<button class="edit" onclick="deleteRefund(${r.id})" title="Delete refund">×</button></div>`).join('');
+  const body=refunds.map(r=>`<div class="expense-row"><div class="dot" style="background:#2E7D5B"></div><div class="info"><div class="cat">${r.sp ? '↩ Spouse payment' : '↩ Refund'} · ${escapeAttr(r.category)}</div><div class="meta">${formatDate(r.ts)}${r.note?' · '+escapeAttr(r.note):''}${r.originalExpenseId?' · Linked to purchase':' · Independent refund'}${escapeAttr(refundDestLabel(r))}</div></div><div class="amt">+${fmt(r.amount)}</div>${(r.sp && r.sp.g) ? `<button class="edit" onclick="openSpousePaymentEditor('${escapeAttr(r.sp.g)}')" title="Edit or delete this Spouse payment">✎</button>` : `${!r.originalExpenseId?`<button class="edit" onclick="linkIndependentRefund(${r.id})" title="Link original expense">↗</button>`:''}<button class="edit" onclick="deleteRefund(${r.id})" title="Delete refund">×</button>`}</div>`).join('');
   openModal('Refund history','Refunds are separate from income',`${body||'<div class="empty-state">No refunds recorded yet.</div>'}<button class="save-btn" onclick="openIndependentRefund()">+ Add Refund</button>`);
 }
 function linkIndependentRefund(refundId){
@@ -5035,7 +5631,7 @@ function expenseRowHtml(e, idx){
       ${selMode ? `<input type="checkbox" class="ae-chk" ${aeSelectedIds.has(String(e.id)) ? 'checked' : ''} onclick="event.stopPropagation();toggleAeRow('${eid}',this.checked)" aria-label="Select expense">` : ''}
       <div class="dot" style="background:${cssSafe(getBreakdownColor(e.category, e.subCategory))}"></div>
       <div class="info">
-        <div class="cat">${escapeHtml(e.category)}${e.subCategory ? ' - ' + escapeHtml(e.subCategory) : ''}${e.subSubCategory ? ' - ' + escapeHtml(e.subSubCategory) : ''}${e.auto ? '<span class="split-pill">Auto</span>' : ''}${e.splitGroupId ? `<span class="split-pill">Split ${e.splitIndex || 1}/${escapeAttr(e.splitCount || 2)} · ${fmtRupees(e.splitTotal || e.amount)}</span>` : ''}</div>
+        <div class="cat">${escapeHtml(e.category)}${e.subCategory ? ' - ' + escapeHtml(e.subCategory) : ''}${e.subSubCategory ? ' - ' + escapeHtml(e.subSubCategory) : ''}${e.auto ? '<span class="split-pill">Auto</span>' : ''}${spikePillHtml(e)}${e.splitGroupId ? `<span class="split-pill">Split ${e.splitIndex || 1}/${escapeAttr(e.splitCount || 2)} · ${fmtRupees(e.splitTotal || e.amount)}</span>` : ''}</div>
         <div class="meta">${formatDate(e.ts)} • ${escapeHtml(methodLabel)}${e.note ? ' • ' + escapeHtml(e.note) : ''}</div>${refundBadgeHtml(e)}
       </div>
       <div class="amt">${fmt(e.amount)}</div>
@@ -5173,6 +5769,7 @@ function quickAddFromTemplate(t, amount, opts){
   if(t.method === 'Credit Card' && t.cardId != null){ rec.cardId = t.cardId; rec.cardLabel = t.cardLabel; }
   expenses.unshift(rec);
   sortExpenses();
+  const spike = applySpikeFlag(rec);
   if(opts.tplId != null){
     const q = quickAdds.find(x => x.id === opts.tplId);
     if(q){ q.uses = (q.uses || 0) + 1; q.lastUsed = now; }
@@ -5180,7 +5777,7 @@ function quickAddFromTemplate(t, amount, opts){
   persist();
   renderHome();
   showToast(`Added ${opts.label || t.label} · ${fmtRupees(amount)}`,
-    `${describeTemplate(t)} · ${methodLabelShort(t)} · Today${budgetNote ? ' · ' + budgetNote : ''}`, () => undoQuickAdd(rec, opts.tplId));
+    `${describeTemplate(t)} · ${methodLabelShort(t)} · Today${budgetNote ? ' · ' + budgetNote : ''}${spike ? ' · ' + spikeText(rec, spike) : ''}`, () => undoQuickAdd(rec, opts.tplId));
 
   // A custom subcategory typed under "Others" still counts toward being offered as a real one.
   if(t.subCategory){
@@ -6239,10 +6836,10 @@ function rcChangeDetails(){
   closeModal();
   if(it.type === 'income'){
     openAddIncome();
-    const presets = ['Salary', 'Business Income', 'Gift / Received from Someone', 'Interest / Dividend', 'Refund'];
-    document.getElementById('in-income-source').value = presets.includes(it.source) ? it.source : 'Others';
+    const known = incomeSourceInDropdown(it.source);
+    document.getElementById('in-income-source').value = known ? it.source : 'Others';
     onIncomeSourceChange();
-    if(!presets.includes(it.source)) document.getElementById('in-income-source-custom').value = it.source;
+    if(!known) document.getElementById('in-income-source-custom').value = it.source;
     selectIncomeMethod(it.method);
     if(it.method === 'Bank' && it.accountId) document.getElementById('in-income-bank-account').value = it.accountId;
   } else {
@@ -7664,7 +8261,7 @@ function renderMonthlyDashboard(){
   const monthCardPayments=expenses.filter(e=>e.category==='Credit Card Bill Payment'&&inBounds(e.ts,bounds)).reduce((a,e)=>a+Number(e.amount||0),0);
   const monthLoanOut=(loans||[]).filter(l=>inBounds(l.ts,bounds) && ['lent','repaid'].includes(l.kind)).reduce((a,l)=>a+Number(l.amount||0),0);
   const monthLoanIn=(loans||[]).filter(l=>inBounds(l.ts,bounds) && ['borrowed','received'].includes(l.kind)).reduce((a,l)=>a+Number(l.amount||0),0);
-  const exclRows=[{name:'Transfers',amount:moneyCompact(monthTransfers)},{name:'Cash withdrawals',amount:moneyCompact(monthWithdrawals)},{name:'Card bill payments',amount:moneyCompact(monthCardPayments)},{name:'Money lent / debt repaid',amount:moneyCompact(monthLoanOut)},{name:'Borrowed / loan received',amount:moneyCompact(monthLoanIn)}];
+  const exclRows=[{name:'Transfers',amount:moneyCompact(monthTransfers)},{name:'Withdrawals',amount:moneyCompact(monthWithdrawals)},{name:'Card bill payments',amount:moneyCompact(monthCardPayments)},{name:'Money lent / debt repaid',amount:moneyCompact(monthLoanOut)},{name:'Borrowed / loan received',amount:moneyCompact(monthLoanIn)}];
   dashRows(document.getElementById('mdash-excluded'),exclRows,'No transfers or repayments recorded.');
   const today0=todayStartTs(), horizon=addDays(today0,30)+86399999, upcoming=[];
   recurring.filter(r=>r.active && r.type!=='income' && r.nextDue<=horizon).forEach(r=>upcoming.push({ts:r.nextDue,name:r.label,amount:r.askAmount?'Amount to confirm':moneyCompact(Number(r.amount||0)),sub:`Recurring · ${r.nextDue<today0?'Overdue · ':''}${formatDate(r.nextDue)}`}));
@@ -7829,7 +8426,7 @@ function exportRows(range, types){
     note: r.note || '', via: r.method ? 'Refunded ' + refundDestLabel(r).replace(/^ · /, '') : 'Refund', amount: r.amount, counts: 'Reduces expenses'}); });
   if(types.income) incomes.forEach(i => { if(within(i.ts)) rows.push({ts: i.ts, type: 'Income', category: i.source, sub: '', note: i.note || '', via: exPaidVia(i), amount: i.amount, counts: 'Income'}); });
   if(types.withdrawals) withdrawals.forEach(w => { if(within(w.ts)) rows.push({ts: w.ts, type: 'Cash withdrawal', category: 'Cash withdrawal', sub: '', note: w.note || '',
-    via: 'From ' + (w.method === 'Credit Card' ? (w.cardLabel || 'credit card') : (w.accountLabel || 'bank')), amount: w.amount, counts: 'Neither'}); });
+    via: 'From ' + (w.method === 'Credit Card' ? (w.cardLabel || 'credit card') : (w.accountLabel || 'bank')) + (w.toMethod === 'Bank' ? ' to ' + (w.toAccountLabel || 'bank') : ''), amount: w.amount, counts: 'Neither'}); });
   if(types.transfers) transfers.forEach(t => { if(within(t.ts)) rows.push({ts: t.ts, type: 'Bank transfer', category: `${t.fromLabel} -> ${t.toLabel}`, sub: '', note: t.note || '', via: '', amount: t.amount, counts: 'Neither'}); });
   if(types.loans){ // write-offs and forgiven debts already appear above as an expense / income, so they are not repeated here
     const label = {lent: 'Money lent', borrowed: 'Money borrowed', received: 'Repayment received', repaid: 'Repayment made'};
@@ -7939,7 +8536,7 @@ function buildPdf(model){
   if(T.expenses) line(model.refunds > 0 ? 'Total spending (after ' + pdfMoney(model.refunds) + ' refunds)' : 'Total spending', pdfMoney(model.spent));
   if(T.income && T.expenses){ rule(y + 12, 0.5); y -= 2; line(saved >= 0 ? 'Saved' : 'Overspent', pdfMoney(Math.abs(saved)), true); }
   if(T.income || T.expenses){
-    const words = 'Spending excludes credit card bill payments, cash withdrawals, bank transfers and money lent or borrowed: those move money around but are not spending.'.split(' ');
+    const words = 'Spending excludes credit card bill payments, withdrawals, bank transfers and money lent or borrowed: those move money around but are not spending.'.split(' ');
     let cur = '';
     const flush = () => { text(M, y, cur, 8, false, 0.45); y -= 10; };
     words.forEach(w => { const nxt = cur ? cur + ' ' + w : w; if(!cur || pdfWidth(nxt, 8, false) <= CW) cur = nxt; else { flush(); cur = w; } });
@@ -8125,7 +8722,7 @@ function resetData(){
 // Settings page summary rows
 // ---- Settings page summary rows ----
 function renderSettingsSummary(){
-  syncAppLockUI(); renderYirSummary(); renderCatsSummary(); renderTrashCount(); renderLastBackup(); renderSubsSummary(); renderRecapSummary();
+  renderSpikeToggle(); syncAppLockUI(); renderYirSummary(); renderCatsSummary(); renderTrashCount(); renderLastBackup(); renderSubsSummary(); renderRecapSummary();
   const bankSub = document.getElementById('settings-bank-sub');
   const creditSub = document.getElementById('settings-credit-sub');
   if(bankAccounts.length === 0){
@@ -8430,6 +9027,7 @@ function selectWithdrawalMethod(m){
     inlineBtn.style.display = none ? 'block' : 'none';
     if(!none) select.innerHTML = creditCards.map(c => `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})</option>`).join('');
   }
+  refreshWithdrawalDest();
 }
 
 function openAddWithdrawal(){
@@ -8454,9 +9052,12 @@ function editWithdrawal(idx){
     d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   document.getElementById('err-amount').style.display = 'none';
 
+  selectedWithdrawalTo = w.toMethod === 'Bank' ? 'Bank' : 'Cash';
   selectWithdrawalMethod(w.method);
   if(w.method === 'Bank' && w.accountId) document.getElementById('in-wd-bank-account').value = w.accountId;
   if(w.method === 'Credit Card' && w.cardId) document.getElementById('in-wd-credit-card').value = w.cardId;
+  if(w.toMethod === 'Bank' && w.toAccountId != null){ const sel = document.getElementById('in-wd-to-bank'); if([...sel.options].some(o => o.value === String(w.toAccountId))) sel.value = String(w.toAccountId); }
+  { const fee = linkedCharges(w).find(e => chargeKeyForSub(e.subCategory) === 'atm'); document.getElementById('in-wd-fee').value = fee ? fee.amount : ''; }
 
   setAddMode('withdrawal');
   document.getElementById('delete-btn').style.display = 'block';
@@ -8470,6 +9071,8 @@ function saveWithdrawalInternal(amount){
   const [y, m, d] = dateVal.split('-').map(Number);
   const ts = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime();
 
+  const feeRaw = (document.getElementById('in-wd-fee').value || '').trim(), fee = feeRaw === '' ? 0 : parseFloat(feeRaw);
+  if(feeRaw !== '' && !(fee >= 0)){ alert('Enter the fee as a number, or leave it blank.'); return; }
   const record = {amount, method: selectedWithdrawalMethod, note, ts};
 
   if(selectedWithdrawalMethod === 'Bank'){
@@ -8484,13 +9087,21 @@ function saveWithdrawalInternal(amount){
     if(!card){ alert('Please select which credit card the cash was withdrawn from.'); return; }
     record.cardId = card.id;
     record.cardLabel = `${card.cardName} (${card.bankName})`;
+    if(selectedWithdrawalTo === 'Bank'){ // received in a bank account instead of cash in hand
+      const dest = bankAccounts.find(a => a.id === parseInt(document.getElementById('in-wd-to-bank').value));
+      if(!dest){ alert('Please choose the bank account that received the money.'); return; }
+      record.toMethod = 'Bank'; record.toAccountId = dest.id; record.toAccountLabel = dest.bankName;
+    }
   }
+  const oldW = (editingIndex !== null && editingType === 'withdrawal') ? withdrawals[editingIndex] : null;
+  record.linkId = (oldW && oldW.linkId) || newLinkId(); // ties any fee or interest expense to this withdrawal
 
-  if(editingIndex !== null && editingType === 'withdrawal'){
+  if(oldW){
     withdrawals[editingIndex] = record;
   } else {
     withdrawals.unshift(record);
   }
+  syncWithdrawalFee(record, fee);
   sortWithdrawals();
   persist();
   editingIndex = null;
@@ -8510,7 +9121,7 @@ function renderWithdrawals(){
 
   const list = document.getElementById('withdrawal-list');
   if(withdrawals.length === 0){
-    list.innerHTML = '<div class="empty-state">No cash withdrawals yet.<br>Tap + when you take cash out.</div>';
+    list.innerHTML = '<div class="empty-state">No withdrawals yet.<br>Tap + when you take cash out or withdraw from a credit card.</div>';
     return;
   }
   if(entries.length === 0){
@@ -8519,11 +9130,15 @@ function renderWithdrawals(){
   }
   list.innerHTML = entries.map(([i, w]) => {
     const source = w.method === 'Credit Card' ? (w.cardLabel || 'Credit Card') : (w.accountLabel || 'Bank');
+    const dest = w.toMethod === 'Bank' ? ' → ' + (w.toAccountLabel || 'Bank') : '';
+    const ch = linkedCharges(w), chTotal = ch.reduce((s, e) => s + e.amount, 0);
+    const extra = (ch.length ? `Charges logged: ${fmt(chTotal)}` : '') + (w.method === 'Credit Card' ? `${ch.length ? ' · ' : ''}<span style="color:var(--blue);text-decoration:underline;" onclick="event.stopPropagation();openInterestForWithdrawal(${i})">+ Log interest</span>` : '');
     return `
     <div class="list-row" onclick="editWithdrawal(${i})">
       <div class="info">
-        <div class="name">From ${escapeAttr(source)}</div>
+        <div class="name">From ${escapeAttr(source)}${escapeAttr(dest)}</div>
         <div class="sub">${formatDate(w.ts)} • ${escapeAttr(w.method)}${escapeAttr(w.note ? ' • ' + w.note : '')}</div>
+        ${extra ? `<div class="sub">${extra}</div>` : ''}
       </div>
       <div class="val" style="color:var(--blue);">${fmt(w.amount)}</div>
     </div>
@@ -8776,8 +9391,9 @@ function renderBankAccounts(){
     const tin = accountTransfersIn(a.id), tout = accountTransfersOut(a.id);
     const lm = loanMoney('Bank', a.id);
     const rfd = refundsTo('Bank', a.id); // refunds returned to this account (this screen has its own balance formula)
-    const remaining = a.amount + income - spent - withdrawn + tin - tout + adj + lm + rfd;
-    const extras = []; if(rfd > 0) extras.push(fmt(rfd) + ' refunded');
+    const wdIn = accountWithdrawalsIn(a.id); // credit card withdrawals received in this account
+    const remaining = a.amount + income - spent - withdrawn + tin - tout + adj + lm + rfd + wdIn;
+    const extras = []; if(rfd > 0) extras.push(fmt(rfd) + ' refunded'); if(wdIn > 0) extras.push(fmt(wdIn) + ' from card withdrawals');
     if(income > 0) extras.push(fmt(income) + ' received');
     if(spent > 0) extras.push(fmt(spent) + ' spent');
     if(withdrawn > 0) extras.push(fmt(withdrawn) + ' withdrawn');
