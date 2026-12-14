@@ -862,6 +862,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
         <select id="in-expense-tag" onchange="onExpenseTagChange()"><option value="">No tag</option></select>
         <div class="tag-small" id="expense-tag-hint">Use a tag to group expenses across categories.</div>
         <div class="tag-small" id="tag-trip-hint" style="display:none;margin-top:4px;font-weight:700;"></div>
+        <button type="button" class="add-link-btn" id="expense-tag-last" style="display:none;margin-top:6px;" onclick="useLastTag()"></button>
         <button type="button" class="add-link-btn" style="margin-top:6px;" onclick="createExpenseTag(true)">＋ Create a tag</button>
       </div>
       <div class="sw-row" id="split-switch-row" style="margin-bottom:12px;">
@@ -1183,6 +1184,13 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       <div>
         <div class="sl-title">Bank Accounts</div>
         <div class="sl-sub" id="settings-bank-sub">No accounts added</div>
+      </div>
+      <div class="sl-chevron">›</div>
+    </div>
+    <div class="settings-link-row" onclick="openDefaultMethod()">
+      <div>
+        <div class="sl-title">Default payment method</div>
+        <div class="sl-sub" id="settings-method-sub">Cash</div>
       </div>
       <div class="sl-chevron">›</div>
     </div>
@@ -1608,8 +1616,14 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       <input type="number" id="in-bank-amount" inputmode="decimal" placeholder="0.00">
       <div class="err" id="err-bank-amount">Enter a valid amount (0 or more)</div>
     </div>
+    <div class="sw-row" id="bank-default-row" style="margin-bottom:12px;">
+      <div><b>Use as default</b><small id="bank-default-sub">Listed first and pre-selected when you choose a bank account</small></div>
+      <button type="button" class="tg" id="tg-bank-default" role="switch" aria-checked="false" aria-label="Use as default bank account" onclick="toggleDefaultSwitch('bank')"><u></u></button>
+    </div>
     <button class="save-btn" id="bank-save-btn" onclick="saveBankAccount()">Save Bank Account</button>
     <button class="add-link-btn" id="bank-reconcile-btn" style="display:none;" onclick="openReconcileFromBankForm()">Reconcile Balance</button>
+        <button class="save-btn" id="bank-close-btn" style="display:none;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openCloseAccount('bank')">Close Account</button>
+        <button class="save-btn" id="bank-reopen-btn" style="display:none;" onclick="reopenAccount('bank')">Reopen Account</button>
     <button class="save-btn" id="bank-delete-btn" style="background:var(--danger);display:none;" onclick="deleteBankAccountFromEdit()">Delete Bank Account</button>
   </div>
 
@@ -1657,8 +1671,14 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       <input type="number" id="in-card-limit" inputmode="decimal" placeholder="0.00">
       <div class="err" id="err-card-limit">Enter a valid limit greater than 0</div>
     </div>
+    <div class="sw-row" id="card-default-row" style="margin-bottom:12px;">
+      <div><b>Use as default</b><small id="card-default-sub">Listed first and pre-selected when you choose a credit card</small></div>
+      <button type="button" class="tg" id="tg-card-default" role="switch" aria-checked="false" aria-label="Use as default credit card" onclick="toggleDefaultSwitch('card')"><u></u></button>
+    </div>
     <button class="save-btn" id="card-save-btn" onclick="saveCreditCard()">Save Credit Card</button>
-    <button class="save-btn" id="card-delete-btn" style="background:var(--danger);display:none;" onclick="deleteCreditCardFromEdit()">Delete Credit Card</button>
+    <button class="save-btn" id="card-close-btn" style="display:none;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openCloseAccount('card')">Close Card</button>
+        <button class="save-btn" id="card-reopen-btn" style="display:none;" onclick="reopenAccount('card')">Reopen Card</button>
+        <button class="save-btn" id="card-delete-btn" style="background:var(--danger);display:none;" onclick="deleteCreditCardFromEdit()">Delete Credit Card</button>
   </div>
 
   <button class="fab" id="fab" onclick="fabAction()" aria-label="Add">+</button>
@@ -1904,6 +1924,7 @@ const STATE_FIELDS = [
   listField('tags',         {counter: 'nextTagId'}),
   flagField('defaultTagsSeeded'),                         // starter tags are added once, so deleting one never brings it back
   mapField('lastTagByCategory'),
+  valueField('appDefaults', {normalize: raw => ({method: ['Cash', 'Bank', 'Credit Card'].includes(raw && raw.method) ? raw.method : 'Cash'})}), // {method}: what a new expense starts on
   valueField('customCategoryConfig', {normalize: raw => normalizeCustomCatConfig(raw), after: () => applyCustomCategories()}), // your own categories: added / hidden / retired / renamed
   mapField('promotedSubcategories'),                      // per-category custom subcategories promoted from repeated free text: {category: [sub, ...]}
   mapField('promotionDismissed'),                         // per-category normalized text the user said "No" to: {category: [text, ...]}
@@ -2869,16 +2890,18 @@ function updateExpenseTagField(preferSuggestion){
   const emptyLink=document.getElementById('no-tags-create-link'); if(emptyLink) emptyLink.style.display = (!hasAny && !billPayment) ? 'block' : 'none';
   tagFormCategory = category;
   sel.innerHTML = tagOptionsHtml(current || editingTag, true);
-  let selected = current || (editingTag != null ? editingTag : '');
-  if(preferSuggestion && !selected){
-    const last = lastTagByCategory[category];
-    if(last && tagById(last) && !tagIsArchived(last)) selected = String(last);
-  }
+  let selected = current || (editingTag != null ? editingTag : ''); // a new expense starts with "No tag"; the last tag is only offered as a hint below
   if(selected && tagById(selected) && ( !tagIsArchived(selected) || String(selected)===String(editingTag) || String(selected)===String(current))) sel.value = String(selected);
   else sel.value = '';
   const hint = document.getElementById('expense-tag-hint');
   if(hint){ const t=tagById(sel.value); hint.textContent = t ? (t.archived ? 'This tag is archived. Choose whether to keep it or select another before saving.' : 'Selected tag: '+t.name) : 'Optional: group this expense with spending across categories.'; }
+  const chip = document.getElementById('expense-tag-last'), lastT = lastTagByCategory[category];
+  if(chip){ // one tap to reuse the last tag in this category, never applied by itself
+    const show = wrap.style.display === 'block' && editingIndex === null && !sel.value && lastT && tagById(lastT) && !tagIsArchived(lastT);
+    chip.style.display = show ? 'inline-block' : 'none'; if(show) chip.textContent = 'Use last tag: ' + tagName(lastT);
+  }
 }
+function useLastTag(){ const cat = document.getElementById('in-category').value, last = lastTagByCategory[cat]; if(last != null && tagById(last) && !tagIsArchived(last)) selectExpenseTagId(last); }
 function onExpenseTagChange(){ updateExpenseTagField(false); updateTagTripHint(); }
 function selectExpenseTagId(id){
   const sel=document.getElementById('in-expense-tag'); if(!sel)return;
@@ -2996,7 +3019,7 @@ function setAddMode(mode){
 
 // What the current form is called: a bank transfer is recorded from the Income tab but is not income.
 function addNoun(){
-  if(addMode === 'withdrawal') return 'Cash Withdrawal';
+  if(addMode === 'withdrawal') return 'Withdrawal'; // covers bank and credit card withdrawals, so no longer "Cash"
   if(addMode === 'income') return document.getElementById('in-income-source').value === 'Bank Transfer' ? 'Bank Transfer' : 'Income';
   return 'Expense';
 }
@@ -3027,7 +3050,7 @@ function onIncomeSourceChange(){
   document.getElementById('field-income-source-custom').style.display = value === 'Others' ? 'block' : 'none';
   const isTransfer = value === 'Bank Transfer';
   const cardBtn = document.getElementById('btn-income-card'); // a credit card can only receive a payment from your spouse
-  if(cardBtn){ cardBtn.style.display = (value === 'Spouse' && creditCards.length) ? '' : 'none'; if(value !== 'Spouse' && selectedIncomeMethod === 'Card') selectIncomeMethod('Cash'); }
+  if(cardBtn){ cardBtn.style.display = (value === 'Spouse' && liveCards().length) ? '' : 'none'; if(value !== 'Spouse' && selectedIncomeMethod === 'Card') selectIncomeMethod('Cash'); }
   document.getElementById('income-receive-fields').style.display = isTransfer ? 'none' : 'block';
   document.getElementById('transfer-fields').style.display = isTransfer ? 'block' : 'none';
   if(isTransfer) populateTransferSelects();
@@ -3042,19 +3065,20 @@ function populateTransferSelects(preferTo){
   const from = document.getElementById('in-transfer-from');
   const to = document.getElementById('in-transfer-to');
   const prevFrom = from.value, prevTo = to.value;
-  const options = bankAccounts.map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`).join('');
+  const banks = orderedBanks(), options = banks.map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}${defTag('bank', a.id)}</option>`).join('');
   from.innerHTML = options; to.innerHTML = options;
 
-  const usable = bankAccounts.length >= 2;
+  const usable = banks.length >= 2 || editingType === 'transfer'; // an old transfer can still be opened even if one side was closed
   document.getElementById('transfer-accounts').style.display = usable ? 'block' : 'none';
   document.getElementById('transfer-need-accounts').style.display = usable ? 'none' : 'block';
   if(!usable) return;
 
-  const exists = (v) => bankAccounts.some(a => String(a.id) === v);
-  from.value = exists(prevFrom) ? prevFrom : String(bankAccounts[0].id);
+  const exists = (v) => banks.some(a => String(a.id) === v);
+  if(!banks.length) return;
+  from.value = exists(prevFrom) ? prevFrom : String(banks[0].id);
   let target = preferTo !== undefined ? String(preferTo) : prevTo;
   if(!exists(target) || target === from.value){
-    target = String((bankAccounts.find(a => String(a.id) !== from.value) || bankAccounts[1]).id);
+    target = String((banks.find(a => String(a.id) !== from.value) || banks[1] || banks[0]).id);
   }
   to.value = target;
 }
@@ -3065,7 +3089,7 @@ function onTransferAccountChange(changed){
   const from = document.getElementById('in-transfer-from');
   const to = document.getElementById('in-transfer-to');
   if(from.value !== to.value) return;
-  const other = bankAccounts.find(a => String(a.id) !== (changed === 'from' ? from.value : to.value));
+  const other = liveBanks().find(a => String(a.id) !== (changed === 'from' ? from.value : to.value));
   if(other){ (changed === 'from' ? to : from).value = String(other.id); }
 }
 
@@ -3076,17 +3100,17 @@ function selectIncomeMethod(m){
   document.getElementById('btn-income-card').classList.toggle('selected', m === 'Card');
   const cardField = document.getElementById('field-income-card');
   cardField.style.display = m === 'Card' ? 'block' : 'none';
-  if(m === 'Card') document.getElementById('in-income-card').innerHTML = creditCards.map(c => `<option value="${c.id}">${escapeAttr(c.cardName)}</option>`).join('');
+  if(m === 'Card') document.getElementById('in-income-card').innerHTML = orderedCards().map(c => `<option value="${c.id}">${escapeAttr(c.cardName)}${defTag('card', c.id)}</option>`).join('');
   const field = document.getElementById('field-income-bank-account');
   if(m === 'Bank'){
     field.style.display = 'block';
     const select = document.getElementById('in-income-bank-account');
-    if(bankAccounts.length === 0){
-      select.innerHTML = '<option value="">No accounts added — add one below</option>';
+    if(liveBanks().length === 0){
+      select.innerHTML = '<option value="">No open accounts — add one below</option>';
     } else {
-      select.innerHTML = bankAccounts.map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`).join('');
+      select.innerHTML = orderedBanks().map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}${defTag('bank', a.id)}</option>`).join('');
     }
-    document.getElementById('add-bank-inline-btn-income').style.display = bankAccounts.length === 0 ? 'block' : 'none';
+    document.getElementById('add-bank-inline-btn-income').style.display = liveBanks().length === 0 ? 'block' : 'none';
   } else {
     field.style.display = 'none';
   }
@@ -3103,12 +3127,12 @@ function resetAddForm(){
   const tagSel = document.getElementById('in-expense-tag'); if(tagSel) tagSel.value = '';
   document.getElementById('err-amount').style.display = 'none';
   onCategoryChange();
-  selectMethod('Cash');
+  selectMethod(defaultPayMethod());
 
   setIncomeSourceDefault();
   document.getElementById('in-income-source-custom').value = '';
   onIncomeSourceChange();
-  selectIncomeMethod('Cash');
+  selectIncomeMethod(defaultIncomeMethod());
   selectedWithdrawalTo = 'Cash'; { const f = document.getElementById('in-wd-fee'); if(f) f.value = ''; } pendingChargeLink = null;
   selectWithdrawalMethod('Bank');
   setQuickSwitches(false, false);
@@ -3193,10 +3217,10 @@ function editExpense(idx){
     }
     selectMethod(e.method);
     if(e.method === 'Bank' && e.accountId){
-      document.getElementById('in-bank-account').value = e.accountId;
+      keepClosedChoice(document.getElementById('in-bank-account'), 'bank', e.accountId);
     }
     if(e.method === 'Credit Card' && e.cardId){
-      document.getElementById('in-credit-card').value = e.cardId;
+      keepClosedChoice(document.getElementById('in-credit-card'), 'card', e.cardId);
     }
   }
 
@@ -3231,7 +3255,7 @@ function editIncome(idx){
 
   selectIncomeMethod(inc.method);
   if(inc.method === 'Bank' && inc.accountId){
-    document.getElementById('in-income-bank-account').value = inc.accountId;
+    keepClosedChoice(document.getElementById('in-income-bank-account'), 'bank', inc.accountId);
   }
 
   setAddMode('income');
@@ -3334,19 +3358,19 @@ function onSubSubcategorySelectChange(){
 
 function populateBillDropdowns(){
   const cardSelect = document.getElementById('in-bill-card');
-  if(creditCards.length === 0){
-    cardSelect.innerHTML = '<option value="">No credit cards added — add one in Settings</option>';
+  if(liveCards().length === 0){
+    cardSelect.innerHTML = '<option value="">No open credit cards — add one in Settings</option>';
   } else {
-    cardSelect.innerHTML = creditCards.map(c =>
-      `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})</option>`
+    cardSelect.innerHTML = orderedCards().map(c =>
+      `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})${defTag('card', c.id)}</option>`
     ).join('');
   }
   const bankSelect = document.getElementById('in-bill-bank');
-  if(bankAccounts.length === 0){
-    bankSelect.innerHTML = '<option value="">No bank accounts added — add one in Settings</option>';
+  if(liveBanks().length === 0){
+    bankSelect.innerHTML = '<option value="">No open bank accounts — add one in Settings</option>';
   } else {
-    bankSelect.innerHTML = bankAccounts.map(a =>
-      `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`
+    bankSelect.innerHTML = orderedBanks().map(a =>
+      `<option value="${a.id}">${escapeAttr(a.bankName)}${defTag('bank', a.id)}</option>`
     ).join('');
   }
 }
@@ -3371,14 +3395,14 @@ function selectMethod(m){
     bankField.style.display = 'block';
     const select = document.getElementById('in-bank-account');
     const inlineBtn = document.getElementById('add-bank-inline-btn');
-    if(bankAccounts.length === 0){
+    if(liveBanks().length === 0){
       select.style.display = 'none';
       inlineBtn.style.display = 'block';
     } else {
       select.style.display = 'block';
       inlineBtn.style.display = 'none';
-      select.innerHTML = bankAccounts.map(a =>
-        `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`
+      select.innerHTML = orderedBanks().map(a =>
+        `<option value="${a.id}">${escapeAttr(a.bankName)}${defTag('bank', a.id)}</option>`
       ).join('');
     }
   } else {
@@ -3390,14 +3414,14 @@ function selectMethod(m){
     field.style.display = 'block';
     const select = document.getElementById('in-credit-card');
     const inlineBtn = document.getElementById('add-card-inline-btn');
-    if(creditCards.length === 0){
+    if(liveCards().length === 0){
       select.style.display = 'none';
       inlineBtn.style.display = 'block';
     } else {
       select.style.display = 'block';
       inlineBtn.style.display = 'none';
-      select.innerHTML = creditCards.map(c =>
-        `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})</option>`
+      select.innerHTML = orderedCards().map(c =>
+        `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})${defTag('card', c.id)}</option>`
       ).join('');
     }
   } else {
@@ -3953,8 +3977,8 @@ function deleteFromEdit(){
 function totalBankBalance(){
   return bankAccounts.reduce((s,a)=>s+a.amount,0);
 }
-function totalCreditLimit(){
-  return creditCards.reduce((s,c)=>s+c.limit,0);
+function totalCreditLimit(){ // open cards only: a closed card's limit is not credit you can use
+  return creditCards.filter(c => !c.closed).reduce((s,c)=>s+c.limit,0);
 }
 
 function totalBankIncome(){
@@ -4241,7 +4265,7 @@ function parseQuickExpense(text){
   let ai = -1; toks.forEach((t, i) => { if(!used.has(t) || qtNum(t) === null) { if(qtNum(t) !== null) ai = i; } });
   if(ai >= 0){ out.amount = qtNum(toks[ai]); toks = toks.filter((_, i) => i !== ai); }
   // how it was paid
-  const cards = creditCards, banks = bankAccounts, words = w => String(w).toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length >= 3);
+  const cards = liveCards(), banks = liveBanks(), words = w => String(w).toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length >= 3);
   const cardHit = cards.find(c => words(c.cardName).some(w => has(w)));
   const cardWord = has('card') || has('credit') || has('cc');
   const bankHit = banks.find(a => words(a.bankName).some(w => has(w)));
@@ -4398,7 +4422,7 @@ function cashForecast(now){
     let d = it.nextDue, done = it.doneCount || 0, n = 0;
     while(d <= targetTs && n < 60){ if(it.endsAfter && done >= it.endsAfter) break; if(it.endsOn && d > it.endsOn) break;
       events.push({ts: Math.max(d, today0), label: it.label, amount: it.type === 'income' ? it.amount : -it.amount, kind: it.type === 'income' ? 'income' : 'bill'}); d = nextOccurrenceTs(it, d); done++; n++; } });
-  creditCards.forEach(c => { const b = cardBillInfo(c); if(b && !b.paidInFull && b.remaining > 0.5 && b.due <= targetTs) events.push({ts: Math.max(b.due, today0), label: c.cardName + ' bill', amount: -b.remaining, kind: 'card'}); });
+  liveCards().forEach(c => { const b = cardBillInfo(c); if(b && !b.paidInFull && b.remaining > 0.5 && b.due <= targetTs) events.push({ts: Math.max(b.due, today0), label: c.cardName + ' bill', amount: -b.remaining, kind: 'card'}); });
   const pace = variablePace(now), daily = pace.perDay * (1 - pace.cardShare), byDay = {};
   events.forEach(e => { const k = Math.round((e.ts - today0) / DAY); (byDay[k] = byDay[k] || []).push(e); });
   let bal = start, below = null, min = {ts: today0, bal: start}; const points = [];
@@ -4460,7 +4484,7 @@ function calendarEvents(o){
       out.push({uid: `rec-${it.id}-${icsDate(new Date(t))}@expense-tracker`, date: new Date(Math.max(t, today0)), summary: `${inc ? 'Income' : 'Due'}: ${it.label}${it.askAmount ? '' : ' (' + fmtRupees(it.amount) + ')'}${t < today0 ? ' · overdue' : ''}`,
         desc: `${inc ? 'Expected income' : 'Recurring bill'} from Expense Tracker.${it.askAmount ? ' The amount is asked each time.' : ''}`});
       t = nextOccurrenceTs(it, t); done++; n++; } });
-  if(o.cards) creditCards.forEach(c => { if(!c.dueDay) return; const b = cardBillInfo(c);
+  if(o.cards) liveCards().forEach(c => { if(!c.dueDay) return; const b = cardBillInfo(c);
     for(let i = 0; i < 13; i++){ const m = new Date(now.getFullYear(), now.getMonth() + i, 1), dim = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), d = new Date(m.getFullYear(), m.getMonth(), Math.min(c.dueDay, dim));
       if(d.getTime() < today0 || d.getTime() > end) continue;
       const amt = b && !b.paidInFull && b.remaining > 0.5 && icsDate(new Date(b.due)) === icsDate(d) ? ` (about ${fmtRupees(b.remaining)})` : '';
@@ -4482,7 +4506,7 @@ function calendarOptions(){ const g = id => { const e = document.getElementById(
 function currentIcs(){ const sel = document.getElementById('ce-alarm'); return buildIcs(calendarEvents(calendarOptions()), sel ? sel.value : 'both'); }
 function updateCalendarCount(){ const el = document.getElementById('ce-count'); if(!el) return; const n = calendarEvents(calendarOptions()).length; el.textContent = n ? `${n} reminder${n === 1 ? '' : 's'} over the next 12 months` : 'Nothing to add with these choices'; }
 function openCalendarExport(){
-  const has = recurring.some(r => r.active && !r.ended) || creditCards.some(c => c.dueDay);
+  const has = recurring.some(r => r.active && !r.ended) || liveCards().some(c => c.dueDay);
   openModal('Calendar reminders', 'Your phone’s calendar will remind you, even when this app is closed', !has ? '<div class="helptext">Nothing to add yet. Set up rent, EMIs or subscriptions under Settings › Recurring, and add billing dates to your credit cards. Then they can go into your calendar.</div>' : `
     <label style="display:flex;gap:10px;align-items:center;margin:0 0 10px;"><input type="checkbox" id="ce-bills" checked onchange="updateCalendarCount()" style="width:18px;height:18px;accent-color:var(--green);"> Rent, EMIs, subscriptions and other bills</label>
     <label style="display:flex;gap:10px;align-items:center;margin:0 0 10px;"><input type="checkbox" id="ce-cards" checked onchange="updateCalendarCount()" style="width:18px;height:18px;accent-color:var(--green);"> Credit card due dates</label>
@@ -4568,6 +4592,161 @@ function openCategoryManager(kind){
     return `<div class="list-row" style="${hidden.has(cat) ? 'opacity:.6;' : ''}" data-cat="${escapeAttr(cat)}" onclick="openCategoryDetailModal(this.dataset.cat)"><div class="info"><div class="name">${escapeHtml(categoryDisplayName(cat))}${hidden.has(cat) ? ' <span class="tag-small">· Hidden</span>' : ''}${custom.has(cat) ? ' <span class="tag-small">· Yours</span>' : ''}</div><div class="sub">${n} sub-categor${n === 1 ? 'y' : 'ies'}</div></div><div class="sl-chevron">›</div></div>`; }).join('');
   openModal('Categories & Subcategories', 'Add, rename, hide or merge', `${catMgrTabs('expense')}<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="save-btn" style="flex:1;margin-top:0;" onclick="openAddCategoryModal()">＋ New category</button><button type="button" class="save-btn" style="flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openMergeCategoryModal()">⇄ Merge two</button></div><div class="helptext" style="margin:0 0 8px;">Hidden categories stay in your reports but are left out of the pickers for new entries.</div><div style="max-height:50vh;overflow-y:auto;">${rows}</div>`);
 }
+// ===================== Closing and reopening bank accounts and credit cards =====================
+// A closed account or card stays in the books (so every balance and report keeps adding up) but leaves every picker.
+function liveBanks(){ return bankAccounts.filter(a => !a.closed); }
+function liveCards(){ return creditCards.filter(c => !c.closed); }
+function liveBankTotal(){ return liveBanks().reduce((s, a) => s + a.amount, 0); }
+function keepClosedChoice(sel, kind, id){ // an old entry that used a closed account must still show it when you open it
+  if(!sel || id == null || id === '') return;
+  const sid = String(id);
+  if([...sel.options].some(o => o.value === sid)){ sel.value = sid; return; }
+  const item = (kind === 'bank' ? bankAccounts : creditCards).find(x => String(x.id) === sid); if(!item) return;
+  sel.insertAdjacentHTML('beforeend', `<option value="${escapeAttr(sid)}">${escapeHtml(kind === 'bank' ? item.bankName : item.cardName)} (closed)</option>`);
+  sel.value = sid;
+}
+function accountHistoryCount(kind, id){ // how many entries reference it
+  if(kind === 'bank') return expenses.filter(e => e.method === 'Bank' && e.accountId === id).length
+    + incomes.filter(i => i.method === 'Bank' && i.accountId === id).length
+    + withdrawals.filter(w => (w.method === 'Bank' && w.accountId === id) || (w.toMethod === 'Bank' && w.toAccountId === id)).length
+    + transfers.filter(t => t.fromId === id || t.toId === id).length
+    + adjustments.filter(a => a.type === 'bank' && a.accountId === id).length
+    + refunds.filter(r => r.method === 'Bank' && r.accountId === id).length
+    + loans.filter(l => l.method === 'Bank' && l.accountId === id).length;
+  return expenses.filter(e => (e.method === 'Credit Card' && e.cardId === id) || (e.category === 'Credit Card Bill Payment' && e.cardId === id)).length // bill payments are recorded against the bank account but belong to the card
+    + withdrawals.filter(w => w.method === 'Credit Card' && w.cardId === id).length
+    + refunds.filter(r => r.method === 'Credit Card' && r.cardId === id).length;
+}
+function templatesUsing(kind, id){ // recurring items and shortcuts that pay from / into it
+  const hit = t => kind === 'bank' ? (t.method === 'Bank' && t.accountId === id) : (t.method === 'Credit Card' && t.cardId === id);
+  return {recurring: recurring.filter(r => hit(r) && !r.ended), shortcuts: quickAdds.filter(hit)};
+}
+function applyTemplateMove(kind, id, target){ // target: another account/card id, or 'pause'
+  const t = templatesUsing(kind, id), dest = target === 'pause' ? null : (kind === 'bank' ? bankAccounts : creditCards).find(x => x.id === Number(target));
+  t.recurring.forEach(r => { if(!dest){ r.active = false; return; }
+    if(kind === 'bank'){ r.accountId = dest.id; r.accountLabel = dest.bankName; } else { r.cardId = dest.id; r.cardLabel = `${dest.cardName} (${dest.bankName})`; } });
+  if(dest) t.shortcuts.forEach(q => { if(kind === 'bank'){ q.accountId = dest.id; q.accountLabel = dest.bankName; } else { q.cardId = dest.id; q.cardLabel = `${dest.cardName} (${dest.bankName})`; } });
+  return t.recurring.length + (dest ? t.shortcuts.length : 0);
+}
+let pendingClose = null;
+function clHowChanged(){ const how = document.getElementById('cl-how'), w = document.getElementById('cl-to-wrap'); if(how && w) w.style.display = how.value === 'transfer' ? 'block' : 'none'; }
+function openCloseAccount(kind){
+  const isBank = kind === 'bank', idx = isBank ? editingBankIndex : editingCardIndex; if(idx === null || idx === undefined) return;
+  const acc = isBank ? bankAccounts[idx] : creditCards[idx], name = isBank ? acc.bankName : acc.cardName;
+  const others = (isBank ? liveBanks() : liveCards()).filter(x => x.id !== acc.id), label = x => isBank ? x.bankName : x.cardName;
+  pendingClose = {kind, id: acc.id, settle: false, templates: false};
+  let body = '';
+  if(isBank){
+    const bal = spRound(bankAccountRemaining(acc.id));
+    if(Math.abs(bal) > 0.005){
+      pendingClose.settle = true;
+      const opts = []; if(bal > 0 && others.length) opts.push(['transfer', 'Moved to another account']); if(bal > 0) opts.push(['cash', 'Withdrawn as cash']); opts.push(['adjust', 'Just set it to ₹0 (an adjustment)']);
+      body += `<div class="helptext" style="margin:0 0 8px;">${escapeHtml(name)} still shows <b>${fmt(bal)}</b>. An account has to be at ₹0 to close. Where did the money go?</div>
+        <div class="field"><select id="cl-how" onchange="clHowChanged()">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+        <div class="field" id="cl-to-wrap"><label for="cl-to">Which account received it?</label><select id="cl-to">${others.map(a => `<option value="${a.id}">${escapeHtml(a.bankName)}</option>`).join('')}</select></div>`;
+    }
+  } else {
+    const owed = spRound(cardSpent(acc.id));
+    if(owed > 0.005){
+      openModal('Can’t close ' + name, 'It still has a balance', `<div class="helptext" style="margin:0 0 10px;">You still owe <b>${fmt(owed)}</b> on this card. Pay the bill first, then close it. Closing a card that owes money would make that debt disappear from your totals.</div>
+        <button type="button" class="save-btn" style="margin-top:0;" onclick="closeModal();payCardBill(${acc.id})">Pay the bill</button>
+        <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">Not now</button>`);
+      pendingClose = null; return;
+    }
+    if(owed < -0.005) body += `<div class="helptext" style="margin:0 0 8px;">This card has a credit balance of ${fmt(-owed)}. It stays in your books.</div>`;
+  }
+  const t = templatesUsing(kind, acc.id);
+  if(t.recurring.length || t.shortcuts.length){
+    pendingClose.templates = true;
+    const parts = [t.recurring.length ? `${t.recurring.length} recurring item${t.recurring.length === 1 ? '' : 's'}` : '', t.shortcuts.length ? `${t.shortcuts.length} shortcut${t.shortcuts.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+    body += `<div class="helptext" style="margin:8px 0;">${parts} use${(t.recurring.length + t.shortcuts.length) === 1 ? 's' : ''} this ${isBank ? 'account' : 'card'}. What should happen to ${(t.recurring.length + t.shortcuts.length) === 1 ? 'it' : 'them'}?</div>
+      <div class="field"><select id="cl-move">${others.map(x => `<option value="${x.id}">Move to ${escapeHtml(label(x))}</option>`).join('')}<option value="pause">Pause the recurring items; shortcuts will ask for a new ${isBank ? 'account' : 'card'}</option></select></div>`;
+  }
+  openModal('Close ' + name, 'Your history stays; it just leaves the pickers', `${body}<div class="helptext" style="margin:8px 0;">You can reopen it any time from the Closed list.</div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="confirmCloseAccount()">Close ${isBank ? 'account' : 'card'}</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">Cancel</button>`);
+  clHowChanged();
+}
+function confirmCloseAccount(){
+  const p = pendingClose; if(!p) return;
+  const isBank = p.kind === 'bank', acc = (isBank ? bankAccounts : creditCards).find(x => x.id === p.id); if(!acc) return;
+  const name = isBank ? acc.bankName : acc.cardName, now = Date.now();
+  if(isBank && p.settle){ // only trust the pickers that were really shown for THIS dialog (a hidden dialog keeps its old HTML)
+    const bal = spRound(bankAccountRemaining(acc.id)), how = document.getElementById('cl-how').value;
+    if(Math.abs(bal) > 0.005){
+      if(how === 'transfer'){
+        const to = bankAccounts.find(a => a.id === Number(document.getElementById('cl-to').value));
+        if(!to || to.id === acc.id || to.closed){ alert('Choose the account that received the money.'); return; }
+        transfers.unshift({amount: bal, fromId: acc.id, fromLabel: acc.bankName, toId: to.id, toLabel: to.bankName, note: 'Account closed', ts: now}); sortTransfers();
+      } else if(how === 'cash'){
+        withdrawals.unshift({amount: bal, method: 'Bank', accountId: acc.id, accountLabel: acc.bankName, note: 'Account closed', ts: now, linkId: newLinkId()}); sortWithdrawals();
+      } else adjustments.push({id: nextAdjustmentId++, type: 'bank', accountId: acc.id, label: acc.bankName, reason: 'Account closed', note: '', amount: -bal, ts: now});
+    }
+  }
+  const moved = p.templates ? applyTemplateMove(p.kind, acc.id, document.getElementById('cl-move').value) : 0;
+  const wasDefault = !!acc.isDefault; acc.closed = true; acc.closedAt = now; delete acc.isDefault; ensureDefaultAccount(isBank ? 'bank' : 'card'); const nd = isBank ? defaultBank() : defaultCard();
+  persist(); pendingClose = null; closeModal();
+  if(isBank){ editingBankIndex = null; goto('bank-accounts'); } else { editingCardIndex = null; goto('credit-cards'); }
+  showToast((isBank ? 'Account' : 'Card') + ' closed', `${name} · history and totals are unchanged${moved ? ' · ' + moved + ' recurring/shortcut item' + (moved === 1 ? '' : 's') + ' updated' : ''}${wasDefault && nd ? ' · default is now ' + (isBank ? nd.bankName : nd.cardName) : ''}`);
+}
+function reopenAccount(kind){
+  const isBank = kind === 'bank', idx = isBank ? editingBankIndex : editingCardIndex; if(idx === null || idx === undefined) return;
+  const acc = (isBank ? bankAccounts : creditCards)[idx]; delete acc.closed; delete acc.closedAt; persist();
+  if(isBank){ editingBankIndex = null; goto('bank-accounts'); } else { editingCardIndex = null; goto('credit-cards'); }
+  showToast((isBank ? 'Account' : 'Card') + ' reopened', isBank ? acc.bankName : acc.cardName);
+}
+function explainCantDelete(kind, name, n){
+  openModal('Can’t delete ' + name, `It has ${n} entr${n === 1 ? 'y' : 'ies'}`, `<div class="helptext" style="margin:0 0 10px;">Deleting would remove its opening balance from your totals while its entries stay, so your balances would no longer add up. <b>Close</b> it instead: its history stays, totals stay correct, and it disappears from every picker.</div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="closeModal();openCloseAccount('${kind}')">Close ${kind === 'bank' ? 'this account' : 'this card'} instead</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">Cancel</button>`);
+}
+let showClosedBanks = false, showClosedCards = false;
+function toggleClosedBanks(){ showClosedBanks = !showClosedBanks; renderBankAccounts(); }
+function toggleClosedCards(){ showClosedCards = !showClosedCards; renderCreditCards(); }
+function closedToggleRow(n, open, fn){ return `<div class="list-row" style="margin-top:10px;" onclick="${fn}()"><div class="info"><div class="name">Closed (${n})</div><div class="sub">${open ? 'Tap to hide' : 'Tap to show. History stays; you can reopen them.'}</div></div><div class="sl-chevron">${open ? '⌃' : '⌄'}</div></div>`; }
+
+// ===================== Defaults: bank account, credit card, payment method =====================
+// One default bank account and one default credit card. It is listed first and is pre-selected whenever you pick "Bank" or
+// "Credit Card". Nothing is ever applied to an entry that already has its own account. With no default set, the first open one is used.
+function defaultBank(){ const live = liveBanks(); return live.find(a => a.isDefault) || live[0] || null; }
+function defaultCard(){ const live = liveCards(); return live.find(c => c.isDefault) || live[0] || null; }
+function orderedBanks(){ const live = liveBanks(), d = defaultBank(); return d ? [d].concat(live.filter(a => a.id !== d.id)) : live; }
+function orderedCards(){ const live = liveCards(), d = defaultCard(); return d ? [d].concat(live.filter(c => c.id !== d.id)) : live; }
+function isDefaultAccount(kind, id){ const d = kind === 'bank' ? defaultBank() : defaultCard(); return !!d && d.id === id; }
+function defTag(kind, id){ const n = (kind === 'bank' ? liveBanks() : liveCards()).length; return (n > 1 && isDefaultAccount(kind, id)) ? ' (default)' : ''; }
+function setDefaultAccount(kind, id){ (kind === 'bank' ? bankAccounts : creditCards).forEach(a => { if(a.id === id) a.isDefault = true; else delete a.isDefault; }); }
+function ensureDefaultAccount(kind){ // after closing / deleting: the default moves to the next open one instead of disappearing
+  const d = kind === 'bank' ? defaultBank() : defaultCard();
+  if(d) setDefaultAccount(kind, d.id); else (kind === 'bank' ? bankAccounts : creditCards).forEach(a => { delete a.isDefault; });
+}
+var defaultSwitch = {bank: false, card: false}, defaultSwitchLocked = {bank: false, card: false};
+function paintDefaultSwitch(kind){ const tg = document.getElementById('tg-' + kind + '-default'); if(tg){ tg.classList.toggle('on', !!defaultSwitch[kind]); tg.setAttribute('aria-checked', String(!!defaultSwitch[kind])); } }
+function syncDefaultSwitch(kind, acc){ // acc = the account being edited, or null for a new one
+  const row = document.getElementById(kind + '-default-row'), sub = document.getElementById(kind + '-default-sub'); if(!row) return;
+  if(acc && acc.closed){ row.style.display = 'none'; defaultSwitch[kind] = false; defaultSwitchLocked[kind] = false; return; }
+  row.style.display = 'flex';
+  const isDef = acc ? isDefaultAccount(kind, acc.id) : (kind === 'bank' ? liveBanks() : liveCards()).length === 0; // the first one added is the default
+  defaultSwitch[kind] = isDef; defaultSwitchLocked[kind] = isDef;
+  if(sub) sub.textContent = isDef ? 'This is your default. To change it, set another one as default.' : 'Listed first and pre-selected when you choose ' + (kind === 'bank' ? 'a bank account' : 'a credit card');
+  paintDefaultSwitch(kind);
+}
+function toggleDefaultSwitch(kind){ if(defaultSwitchLocked[kind]) return; defaultSwitch[kind] = !defaultSwitch[kind]; paintDefaultSwitch(kind); }
+function defaultPayMethod(){ // what a new expense starts on; falls back to Cash when that choice has no open account/card
+  let m = 'Cash'; try{ m = (appDefaults && appDefaults.method) || 'Cash'; }catch(e){}
+  if(m === 'Bank' && !liveBanks().length) return 'Cash';
+  if(m === 'Credit Card' && !liveCards().length) return 'Cash';
+  return m;
+}
+function defaultIncomeMethod(){ const m = defaultPayMethod(); return m === 'Credit Card' ? (liveBanks().length ? 'Bank' : 'Cash') : m; } // income can't arrive on a credit card
+function payMethodLabel(m){ return m === 'Credit Card' ? 'Credit card' : m; }
+function openDefaultMethod(){
+  const cur = defaultPayMethod(), opt = (m, note, off) => `<button type="button" class="save-btn" style="margin-top:8px;${cur === m ? '' : 'background:var(--surface);color:var(--text);border:1px solid var(--border);'}${off ? 'opacity:.5;' : ''}" ${off ? 'disabled' : `onclick="setDefaultPayMethod('${m}')"`}>${payMethodLabel(m)}${cur === m ? ' ✓' : ''}${note ? ' · ' + note : ''}</button>`;
+  openModal('Default payment method', 'What a new expense starts on', `<div class="helptext" style="margin:0 0 6px;">You can still change it on each expense. Income starts on Cash or Bank, and withdrawals start from Bank.</div>
+    ${opt('Cash', '', false)}${opt('Bank', liveBanks().length ? '' : 'add a bank account first', !liveBanks().length)}${opt('Credit Card', liveCards().length ? '' : 'add a credit card first', !liveCards().length)}
+    <button type="button" class="add-link-btn" style="margin-top:10px;" onclick="closeModal()">Cancel</button>`);
+}
+function setDefaultPayMethod(m){ appDefaults = {method: m}; persist(); closeModal(); renderSettingsSummary(); showToast('Default payment method', payMethodLabel(m)); }
+
 // ===================== Bank charges & fees: which payment methods are allowed =====================
 // Charges that a bank or card issuer bills you can only be paid from the account or card that was billed, never from cash.
 // The rule belongs to the built-in sub-category, so it keeps working after you rename the category or a sub-category.
@@ -4610,7 +4789,7 @@ function chargeRuleNow(){ // from what is on the Add form right now
   const methods = chargeMethodsFor(cat, sub); return methods ? {methods, key: chargeKeyForSub(sub)} : null;
 }
 function chargePreferredMethod(rule){
-  if(rule.methods.includes('Bank') && (bankAccounts.length || !creditCards.length || !rule.methods.includes('Credit Card'))) return 'Bank';
+  if(rule.methods.includes('Bank') && (liveBanks().length || !liveCards().length || !rule.methods.includes('Credit Card'))) return 'Bank';
   return 'Credit Card';
 }
 function paintChargeRule(rule){
@@ -4620,7 +4799,7 @@ function paintChargeRule(rule){
   if(!rule){ hint.style.display = 'none'; return; }
   const cardOnly = rule.methods.length === 1;
   hint.textContent = (cardOnly ? 'This charge is billed to a credit card, so Cash and Bank aren’t available.' : 'Bank charges and fees are billed to a bank account or a credit card, so Cash isn’t available.')
-    + ((cardOnly && !creditCards.length) ? ' Add a credit card first.' : (!cardOnly && !bankAccounts.length && !creditCards.length) ? ' Add a bank account or credit card first.' : '');
+    + ((cardOnly && !liveCards().length) ? ' Add a credit card first.' : (!cardOnly && !liveBanks().length && !liveCards().length) ? ' Add a bank account or credit card first.' : '');
   hint.style.display = 'block';
 }
 function refreshChargeRule(){ // category or sub-category changed: re-apply the rule without losing the account the user picked
@@ -4706,11 +4885,11 @@ function refreshWithdrawalDest(){
   if($('field-wd-to')) $('field-wd-to').style.display = card ? 'block' : 'none';
   if(!card) selectedWithdrawalTo = 'Cash';
   if($('btn-wd-to-cash')){ $('btn-wd-to-cash').classList.toggle('selected', selectedWithdrawalTo === 'Cash'); $('btn-wd-to-bank').classList.toggle('selected', selectedWithdrawalTo === 'Bank'); }
-  const showBank = card && selectedWithdrawalTo === 'Bank', none = bankAccounts.length === 0;
+  const showBank = card && selectedWithdrawalTo === 'Bank', none = liveBanks().length === 0;
   if($('field-wd-to-bank')){
     $('field-wd-to-bank').style.display = showBank ? 'block' : 'none';
     if(showBank){ const sel = $('in-wd-to-bank'), prev = sel.value; sel.style.display = none ? 'none' : 'block'; $('add-bank-inline-btn-wdto').style.display = none ? 'block' : 'none';
-      if(!none){ sel.innerHTML = bankAccounts.map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`).join(''); if(prev && [...sel.options].some(o => o.value === prev)) sel.value = prev; } }
+      if(!none){ sel.innerHTML = orderedBanks().map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}${defTag('bank', a.id)}</option>`).join(''); if(prev && [...sel.options].some(o => o.value === prev)) sel.value = prev; } }
   }
   const help = $('wd-help'); if(help) help.textContent = !card ? 'This money moves into your cash balance automatically. It isn’t counted as an expense.'
     : (selectedWithdrawalTo === 'Bank' ? 'The money goes into the bank account you choose and the amount owed on the card goes up. It isn’t counted as an expense.' : 'The cash goes into your cash balance and the amount owed on the card goes up. It isn’t counted as an expense.')
@@ -4735,12 +4914,13 @@ function spDestLabel(key){
 }
 function spDestOptions(selected, allowCards){
   const o = (v, label) => `<option value="${escapeAttr(v)}"${v === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-  return o('Cash', 'Cash') + bankAccounts.map(a => o('Bank:' + a.id, a.bankName)).join('') + (allowCards ? creditCards.map(c => o('Card:' + c.id, c.cardName + ' (credit card)')).join('') : '');
+  const keepB = bankAccounts.filter(a => !a.closed || ('Bank:' + a.id) === selected), keepC = creditCards.filter(c => !c.closed || ('Card:' + c.id) === selected); // an old payment keeps showing its closed account
+  return o('Cash', 'Cash') + keepB.map(a => o('Bank:' + a.id, a.bankName + (a.closed ? ' (closed)' : ''))).join('') + (allowCards ? keepC.map(c => o('Card:' + c.id, c.cardName + ' (credit card' + (c.closed ? ', closed' : '') + ')')).join('') : '');
 }
 function spIncomeDest(i){ return i.method === 'Bank' && i.accountId != null ? 'Bank:' + i.accountId : 'Cash'; }
 function spSurplusDestDefault(dest, sd){ // income can only land in cash or a bank account
-  const ok = k => k === 'Cash' || (typeof k === 'string' && k.startsWith('Bank:') && bankAccounts.some(a => a.id === Number(k.slice(5))));
-  if(sd && ok(sd)) return sd; if(ok(dest)) return dest; return bankAccounts[0] ? 'Bank:' + bankAccounts[0].id : 'Cash';
+  const ok = k => k === 'Cash' || (typeof k === 'string' && k.startsWith('Bank:') && liveBanks().some(a => a.id === Number(k.slice(5))));
+  if(sd && ok(sd)) return sd; if(ok(dest)) return dest; return liveBanks()[0] ? 'Bank:' + liveBanks()[0].id : 'Cash';
 }
 function spApplyIncomeDest(inc, key){
   if(key.startsWith('Bank:')){ const a = bankAccounts.find(x => x.id === Number(key.slice(5))); inc.method = 'Bank'; inc.accountId = a ? a.id : null; inc.accountLabel = a ? a.bankName : ''; }
@@ -5507,7 +5687,7 @@ function trashSummary(t){
   if(t.kind === 'expense' && r.splitGroupId){ const parts = trashGroupOf(t).filter(x => x.kind === 'expense'); if(parts.length > 1) return {icon: '🧾', main: `${fmt(parts.reduce((a, x) => a + x.record.amount, 0))} · split across ${parts.length} categories`, sub: r.note || ''}; }
   if(t.kind === 'expense') return {icon: '🧾', main: `${fmt(r.amount)} · ${r.category}${r.subCategory ? ' › ' + r.subCategory : ''}`, sub: r.note || ''};
   if(t.kind === 'income') return {icon: '💰', main: `${fmt(r.amount)} · ${r.source || 'Income'}`, sub: r.note || ''};
-  if(t.kind === 'withdrawal') return {icon: '🏧', main: `${fmt(r.amount)} · Cash withdrawal`, sub: r.note || ''};
+  if(t.kind === 'withdrawal') return {icon: '🏧', main: `${fmt(r.amount)} · Withdrawal`, sub: r.note || ''};
   if(t.kind === 'transfer') return {icon: '🔁', main: `${fmt(r.amount)} · Transfer between accounts`, sub: r.note || ''};
   if(t.kind === 'refund') return {icon: '↩', main: `${fmt(r.amount)} · Refund · ${r.category}`, sub: r.note || ''};
   if(t.kind === 'recurring') return {icon: '🔁', main: `${r.label || r.category} · ${r.askAmount ? 'amount asked each time' : fmt(r.amount)}`, sub: 'Recurring · ' + frequencyText(r)};
@@ -5555,7 +5735,7 @@ function refundsInRange(from,to,category){ return refunds.filter(r=>r.ts>=from &
 function refundToKey(e){ if(e&&e.method==='Bank'&&e.accountId!=null) return 'Bank:'+e.accountId; if(e&&e.method==='Credit Card'&&e.cardId!=null) return 'Card:'+e.cardId; return 'Cash'; }
 function refundToHtml(def){
   const o=(k,l)=>`<option value="${escapeAttr(k)}"${k===def?' selected':''}>${escapeAttr(l)}</option>`;
-  return `<label class="field-label" for="refund-to">Refunded to</label><select id="refund-to" style="width:100%;margin-bottom:10px">${o('Cash','Cash')}${bankAccounts.map(a=>o('Bank:'+a.id,'Bank · '+a.bankName)).join('')}${creditCards.map(c=>o('Card:'+c.id,'Credit card · '+c.cardName+' ('+c.bankName+')')).join('')}</select>`;
+  return `<label class="field-label" for="refund-to">Refunded to</label><select id="refund-to" style="width:100%;margin-bottom:10px">${o('Cash','Cash')}${bankAccounts.filter(a=>!a.closed||('Bank:'+a.id)===def).map(a=>o('Bank:'+a.id,'Bank · '+a.bankName+(a.closed?' (closed)':''))).join('')}${creditCards.filter(c=>!c.closed||('Card:'+c.id)===def).map(c=>o('Card:'+c.id,'Credit card · '+c.cardName+' ('+c.bankName+')'+(c.closed?' (closed)':''))).join('')}</select>`;
 }
 function applyRefundTo(r,key){ key=key||'Cash'; r.method='Cash'; r.accountId=null; r.cardId=null;
   if(key.startsWith('Bank:')){ r.method='Bank'; r.accountId=Number(key.slice(5)); } else if(key.startsWith('Card:')){ r.method='Credit Card'; r.cardId=Number(key.slice(5)); } }
@@ -5692,8 +5872,8 @@ function orderedQuickAdds(){
   return quickAdds.slice().sort((a,b) => (b.uses||0) - (a.uses||0) || (b.lastUsed||0) - (a.lastUsed||0) || a.id - b.id);
 }
 function templateIsUsable(t){
-  if(t.method === 'Bank' && t.accountId != null) return bankAccounts.some(a => a.id === t.accountId);
-  if(t.method === 'Credit Card' && t.cardId != null) return creditCards.some(c => c.id === t.cardId);
+  if(t.method === 'Bank' && t.accountId != null) return bankAccounts.some(a => a.id === t.accountId && !a.closed);
+  if(t.method === 'Credit Card' && t.cardId != null) return creditCards.some(c => c.id === t.cardId && !c.closed);
   return true;
 }
 function quickGuardOk(key){ // ignore the same button tapped twice within a second
@@ -5753,7 +5933,7 @@ function chooseQuickExpenseTag(){
 function quickAddFromTemplate(t, amount, opts){
   opts = opts || {};
   if(!templateIsUsable(t)){
-    alert('The bank account or card for this shortcut no longer exists. Pick another one and save.');
+    alert('The bank account or card for this shortcut was removed or closed. Pick another one and save.');
     openAddFromTemplate(t, amount);
     return;
   }
@@ -6426,8 +6606,8 @@ function declinePattern(){
 
 // ---- Home: Due now ----
 function recurringTemplateUsable(it){
-  if(it.method === 'Bank' && it.accountId != null) return bankAccounts.some(a => a.id === it.accountId);
-  if(it.method === 'Credit Card' && it.cardId != null) return creditCards.some(c => c.id === it.cardId);
+  if(it.method === 'Bank' && it.accountId != null) return bankAccounts.some(a => a.id === it.accountId && !a.closed);
+  if(it.method === 'Credit Card' && it.cardId != null) return creditCards.some(c => c.id === it.cardId && !c.closed);
   return true;
 }
 function dueRowHtml(it){
@@ -6501,7 +6681,7 @@ function billNeedsReminder(b){
   return !!b && !b.paidInFull && b.card.dismissedStmt !== b.stmt && b.days <= billWindowDays(b.card);
 }
 function activeCardBills(){
-  return creditCards.map(cardBillInfo).filter(billNeedsReminder).sort((a, b) => a.due - b.due);
+  return liveCards().map(cardBillInfo).filter(billNeedsReminder).sort((a, b) => a.due - b.due);
 }
 function billStatusText(c){
   const b = cardBillInfo(c);
@@ -6566,7 +6746,7 @@ function billRowHtml(b){
   </div>`;
 }
 function defaultBillBankId(cardId){ // the account you paid this card from last time, else the first account
-  const last = expenses.filter(e => e.category === 'Credit Card Bill Payment' && e.cardId === cardId && bankAccounts.some(a => a.id === e.accountId))
+  const last = expenses.filter(e => e.category === 'Credit Card Bill Payment' && e.cardId === cardId && liveBanks().some(a => a.id === e.accountId))
     .sort((a, b) => (b.createdAt || b.ts) - (a.createdAt || a.ts))[0];
   return last ? last.accountId : (bankAccounts[0] ? bankAccounts[0].id : null);
 }
@@ -6778,7 +6958,7 @@ function autoAddEligible(it){
 function autoAddSince(it){ return it.autoSince != null ? it.autoSince : todayStartTs(); }
 function autoAddBlockedReason(it, due){ // why a due occurrence of an auto-add item still needs the user (or '' when it is simply not covered)
   if(!it.autoAdd || it.type !== 'expense' || it.askAmount || dayStart(due) < autoAddSince(it)) return '';
-  if(!recurringTemplateUsable(it)) return 'Auto-add can’t run: its bank account or card was removed. Confirm this one.';
+  if(!recurringTemplateUsable(it)) return 'Auto-add can’t run: its bank account or card was removed or closed. Confirm this one.';
   if(it.tagId != null && tagIsArchived(it.tagId)) return 'Auto-add paused: its tag is archived. Confirm this one.';
   if(dayStart(due) < todayStartTs() - AUTO_ADD_WINDOW_DAYS * 86400000) return `Auto-add only covers the last ${AUTO_ADD_WINDOW_DAYS} days. Confirm this one.`;
   return '';
@@ -7116,7 +7296,7 @@ function renderLoanPerson(){
 // ---- shared pieces of the dialogs ----
 function loanViaHtml(prefix, label, method, accountId){
   loanVia[prefix] = method;
-  const opts = bankAccounts.map(a => `<option value="${a.id}"${a.id === accountId ? ' selected' : ''}>${escapeAttr(a.bankName)}</option>`).join('');
+  const opts = bankAccounts.filter(a => !a.closed || a.id === accountId).map(a => `<option value="${a.id}"${a.id === accountId ? ' selected' : ''}>${escapeAttr(a.bankName)}${a.closed ? ' (closed)' : ''}</option>`).join('');
   return `<div class="field"><label>${escapeAttr(label)}</label><div class="method-row">
       <button type="button" class="method-btn cash ${method === 'Cash' ? 'selected' : ''}" id="${escapeAttr(prefix)}-m-cash" onclick="setLoanVia('${prefix}','Cash')">Cash</button>
       <button type="button" class="method-btn bank ${method === 'Bank' ? 'selected' : ''}" id="${escapeAttr(prefix)}-m-bank" onclick="setLoanVia('${prefix}','Bank')">Bank</button></div></div>
@@ -8265,7 +8445,7 @@ function renderMonthlyDashboard(){
   dashRows(document.getElementById('mdash-excluded'),exclRows,'No transfers or repayments recorded.');
   const today0=todayStartTs(), horizon=addDays(today0,30)+86399999, upcoming=[];
   recurring.filter(r=>r.active && r.type!=='income' && r.nextDue<=horizon).forEach(r=>upcoming.push({ts:r.nextDue,name:r.label,amount:r.askAmount?'Amount to confirm':moneyCompact(Number(r.amount||0)),sub:`Recurring · ${r.nextDue<today0?'Overdue · ':''}${formatDate(r.nextDue)}`}));
-  creditCards.forEach(c=>{const b=cardBillInfo(c); if(b && b.due>=today0 && b.due<=horizon && !b.paidInFull){upcoming.push({ts:b.due,name:`${c.cardName} bill`,amount:b.unknown?'Amount unknown':moneyCompact(b.remaining),sub:`Card payment due · ${formatDate(b.due)}`});}});
+  liveCards().forEach(c=>{const b=cardBillInfo(c); if(b && b.due>=today0 && b.due<=horizon && !b.paidInFull){upcoming.push({ts:b.due,name:`${c.cardName} bill`,amount:b.unknown?'Amount unknown':moneyCompact(b.remaining),sub:`Card payment due · ${formatDate(b.due)}`});}});
   upcoming.sort((a,b)=>a.ts-b.ts);
   dashRows(document.getElementById('mdash-upcoming'),upcoming.slice(0,6).map(x=>({name:x.name,amount:x.amount,sub:x.sub})), 'No recurring bills or card due dates in the next 30 days. Add billing dates to cards to see reminders.');
 }
@@ -8425,7 +8605,7 @@ function exportRows(range, types){
   if(types.expenses) refunds.forEach(r => { if(within(r.ts)) rows.push({ts: r.ts, type: 'Refund', category: r.category, sub: r.subCategory || '', tag: tagName(r.tagId),
     note: r.note || '', via: r.method ? 'Refunded ' + refundDestLabel(r).replace(/^ · /, '') : 'Refund', amount: r.amount, counts: 'Reduces expenses'}); });
   if(types.income) incomes.forEach(i => { if(within(i.ts)) rows.push({ts: i.ts, type: 'Income', category: i.source, sub: '', note: i.note || '', via: exPaidVia(i), amount: i.amount, counts: 'Income'}); });
-  if(types.withdrawals) withdrawals.forEach(w => { if(within(w.ts)) rows.push({ts: w.ts, type: 'Cash withdrawal', category: 'Cash withdrawal', sub: '', note: w.note || '',
+  if(types.withdrawals) withdrawals.forEach(w => { if(within(w.ts)) rows.push({ts: w.ts, type: 'Withdrawal', category: 'Withdrawal', sub: '', note: w.note || '',
     via: 'From ' + (w.method === 'Credit Card' ? (w.cardLabel || 'credit card') : (w.accountLabel || 'bank')) + (w.toMethod === 'Bank' ? ' to ' + (w.toAccountLabel || 'bank') : ''), amount: w.amount, counts: 'Neither'}); });
   if(types.transfers) transfers.forEach(t => { if(within(t.ts)) rows.push({ts: t.ts, type: 'Bank transfer', category: `${t.fromLabel} -> ${t.toLabel}`, sub: '', note: t.note || '', via: '', amount: t.amount, counts: 'Neither'}); });
   if(types.loans){ // write-offs and forgiven debts already appear above as an expense / income, so they are not repeated here
@@ -8614,7 +8794,7 @@ function renderExport(){
   document.getElementById('ex-share').style.display = (navigator.canShare && navigator.share) ? 'block' : 'none';
   document.getElementById('ex-err').style.display = 'none';
   const types = exportTypes(), range = exportRange(), rows = exportRows(range, types);
-  const parts = [['Expenses', 'Expense'], ['Income', 'Income'], ['Cash withdrawals', 'Cash withdrawal'], ['Bank transfers', 'Bank transfer']]
+  const parts = [['Expenses', 'Expense'], ['Income', 'Income'], ['Withdrawals', 'Withdrawal'], ['Bank transfers', 'Bank transfer']]
     .map(([l, t]) => [l, rows.filter(r => r.type === t).length]).concat([['Loan entries', rows.filter(r => /^Money |^Repayment/.test(r.type)).length]])
     .filter(x => x[1] > 0).map(x => `${x[0]} ${x[1]}`);
   document.getElementById('ex-preview').textContent = rows.length === 0 ? 'Nothing to export for this selection yet.' : `${rows.length} record${rows.length === 1 ? '' : 's'} · ${parts.join(' · ')}`;
@@ -8722,18 +8902,20 @@ function resetData(){
 // Settings page summary rows
 // ---- Settings page summary rows ----
 function renderSettingsSummary(){
+  { const ms = document.getElementById('settings-method-sub'); if(ms) ms.textContent = payMethodLabel(defaultPayMethod()); }
   renderSpikeToggle(); syncAppLockUI(); renderYirSummary(); renderCatsSummary(); renderTrashCount(); renderLastBackup(); renderSubsSummary(); renderRecapSummary();
   const bankSub = document.getElementById('settings-bank-sub');
   const creditSub = document.getElementById('settings-credit-sub');
-  if(bankAccounts.length === 0){
-    bankSub.textContent = 'No accounts added';
+  const nb = liveBanks().length, nc = liveCards().length, cb = bankAccounts.length - nb, cc = creditCards.length - nc;
+  if(nb === 0){
+    bankSub.textContent = cb ? `No open accounts • ${cb} closed` : 'No accounts added';
   } else {
-    bankSub.textContent = `${bankAccounts.length} account${bankAccounts.length>1?'s':''} • ${bal$(totalBankBalance())} total`;
+    bankSub.textContent = `${nb} account${nb>1?'s':''} • ${bal$(liveBankTotal())} total${cb ? ' • ' + cb + ' closed' : ''}`;
   }
-  if(creditCards.length === 0){
-    creditSub.textContent = 'No cards added';
+  if(nc === 0){
+    creditSub.textContent = cc ? `No open cards • ${cc} closed` : 'No cards added';
   } else {
-    creditSub.textContent = `${creditCards.length} card${creditCards.length>1?'s':''} • ${bal$(totalCreditLimit())} total limit`;
+    creditSub.textContent = `${nc} card${nc>1?'s':''} • ${bal$(totalCreditLimit())} total limit${cc ? ' • ' + cc + ' closed' : ''}`;
   }
   const loansSub = document.getElementById('settings-loans-sub');
   if(loansSub){
@@ -8934,8 +9116,8 @@ function editTransfer(idx){
   document.getElementById('in-income-source').value = 'Bank Transfer';
   onIncomeSourceChange();
   if(bankAccounts.length >= 2){
-    document.getElementById('in-transfer-from').value = String(t.fromId);
-    document.getElementById('in-transfer-to').value = String(t.toId);
+    keepClosedChoice(document.getElementById('in-transfer-from'), 'bank', t.fromId);
+    keepClosedChoice(document.getElementById('in-transfer-to'), 'bank', t.toId);
   }
   setAddMode('income');
   document.getElementById('delete-btn').style.display = 'block';
@@ -9015,17 +9197,17 @@ function selectWithdrawalMethod(m){
   if(m === 'Bank'){
     const select = document.getElementById('in-wd-bank-account');
     const inlineBtn = document.getElementById('add-bank-inline-btn-wd');
-    const none = bankAccounts.length === 0;
+    const none = liveBanks().length === 0;
     select.style.display = none ? 'none' : 'block';
     inlineBtn.style.display = none ? 'block' : 'none';
-    if(!none) select.innerHTML = bankAccounts.map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}</option>`).join('');
+    if(!none) select.innerHTML = orderedBanks().map(a => `<option value="${a.id}">${escapeAttr(a.bankName)}${defTag('bank', a.id)}</option>`).join('');
   } else {
     const select = document.getElementById('in-wd-credit-card');
     const inlineBtn = document.getElementById('add-card-inline-btn-wd');
-    const none = creditCards.length === 0;
+    const none = liveCards().length === 0;
     select.style.display = none ? 'none' : 'block';
     inlineBtn.style.display = none ? 'block' : 'none';
-    if(!none) select.innerHTML = creditCards.map(c => `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})</option>`).join('');
+    if(!none) select.innerHTML = orderedCards().map(c => `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})${defTag('card', c.id)}</option>`).join('');
   }
   refreshWithdrawalDest();
 }
@@ -9054,9 +9236,9 @@ function editWithdrawal(idx){
 
   selectedWithdrawalTo = w.toMethod === 'Bank' ? 'Bank' : 'Cash';
   selectWithdrawalMethod(w.method);
-  if(w.method === 'Bank' && w.accountId) document.getElementById('in-wd-bank-account').value = w.accountId;
-  if(w.method === 'Credit Card' && w.cardId) document.getElementById('in-wd-credit-card').value = w.cardId;
-  if(w.toMethod === 'Bank' && w.toAccountId != null){ const sel = document.getElementById('in-wd-to-bank'); if([...sel.options].some(o => o.value === String(w.toAccountId))) sel.value = String(w.toAccountId); }
+  if(w.method === 'Bank' && w.accountId) keepClosedChoice(document.getElementById('in-wd-bank-account'), 'bank', w.accountId);
+  if(w.method === 'Credit Card' && w.cardId) keepClosedChoice(document.getElementById('in-wd-credit-card'), 'card', w.cardId);
+  if(w.toMethod === 'Bank' && w.toAccountId != null) keepClosedChoice(document.getElementById('in-wd-to-bank'), 'bank', w.toAccountId);
   { const fee = linkedCharges(w).find(e => chargeKeyForSub(e.subCategory) === 'atm'); document.getElementById('in-wd-fee').value = fee ? fee.amount : ''; }
 
   setAddMode('withdrawal');
@@ -9167,6 +9349,7 @@ function cancelBankAccountForm(){
 function openAddBankAccount(fromAddExpense){
   editingBankIndex = null;
   returnToAddExpense = !!fromAddExpense;
+  syncDefaultSwitch('bank', null);
   document.getElementById('in-bank-name').value = 'SBI';
   document.getElementById('in-bank-custom-name').value = '';
   document.getElementById('in-bank-amount').value = '';
@@ -9176,12 +9359,14 @@ function openAddBankAccount(fromAddExpense){
   document.getElementById('bank-save-btn').textContent = 'Save Bank Account';
   document.getElementById('bank-reconcile-btn').style.display = 'none';
   document.getElementById('bank-delete-btn').style.display = 'none';
+  document.getElementById('bank-close-btn').style.display = 'none'; document.getElementById('bank-reopen-btn').style.display = 'none';
   goto('bank-account-form');
 }
 
 function editBankAccount(idx){
   editingBankIndex = idx;
   const acc = bankAccounts[idx];
+  syncDefaultSwitch('bank', acc);
   const knownBanks = ['SBI', 'Union Bank', 'IDFC First Bank'];
   if(knownBanks.includes(acc.bankName)){
     document.getElementById('in-bank-name').value = acc.bankName;
@@ -9193,10 +9378,12 @@ function editBankAccount(idx){
   document.getElementById('in-bank-amount').value = acc.amount;
   document.getElementById('err-bank-amount').style.display = 'none';
   onBankNameChange();
-  document.getElementById('bank-form-title').textContent = 'Edit Bank Account';
+  document.getElementById('bank-form-title').textContent = acc.closed ? 'Closed Bank Account' : 'Edit Bank Account';
   document.getElementById('bank-save-btn').textContent = 'Update Bank Account';
-  document.getElementById('bank-reconcile-btn').style.display = 'block';
-  document.getElementById('bank-delete-btn').style.display = 'block';
+  document.getElementById('bank-reconcile-btn').style.display = acc.closed ? 'none' : 'block';
+  document.getElementById('bank-delete-btn').style.display = acc.closed ? 'none' : 'block';
+  document.getElementById('bank-close-btn').style.display = acc.closed ? 'none' : 'block';
+  document.getElementById('bank-reopen-btn').style.display = acc.closed ? 'block' : 'none';
   goto('bank-account-form');
 }
 
@@ -9221,6 +9408,7 @@ function saveBankAccount(){
     newAccountId = nextBankId++;
     bankAccounts.push({id: newAccountId, bankName, amount});
   }
+  if(defaultSwitch.bank) setDefaultAccount('bank', newAccountId); else ensureDefaultAccount('bank');
   persist();
   editingBankIndex = null;
 
@@ -9248,8 +9436,10 @@ function saveBankAccount(){
 
 function deleteBankAccountFromEdit(){
   if(editingBankIndex === null) return;
+  { const acc = bankAccounts[editingBankIndex], n = accountHistoryCount('bank', acc.id); if(n > 0){ explainCantDelete('bank', acc.bankName, n); return; } }
   trashToast('Bank account', moveToTrash('bank', bankAccounts[editingBankIndex], editingBankIndex));
   bankAccounts.splice(editingBankIndex, 1);
+  ensureDefaultAccount('bank');
   persist();
   editingBankIndex = null;
   goto('bank-accounts');
@@ -9377,13 +9567,13 @@ function renderAdjustmentHistory(){
 }
 
 function renderBankAccounts(){
-  document.getElementById('bank-total-val').textContent = bal$(totalBankBalance());
+  document.getElementById('bank-total-val').textContent = bal$(liveBankTotal());
   const list = document.getElementById('bank-account-list');
   if(bankAccounts.length === 0){
     list.innerHTML = '<div class="empty-state">No bank accounts yet.<br>Add one below.</div>';
     return;
   }
-  list.innerHTML = bankAccounts.map((a, i) => {
+  const rowHtml = (a, i) => {
     const spent = expenses.filter(e => e.method === 'Bank' && e.accountId === a.id).reduce((s,e)=>s+e.amount,0);
     const income = accountIncome(a.id);
     const adj = accountAdjustments(a.id);
@@ -9402,15 +9592,17 @@ function renderBankAccounts(){
     if(adj !== 0) extras.push((adj > 0 ? '+' : '') + fmt(adj) + ' adjusted');
     if(lm !== 0) extras.push((lm > 0 ? '+' : '−') + fmt(Math.abs(lm)) + ' from loans');
     return `
-    <div class="list-row" onclick="editBankAccount(${i})">
+    <div class="list-row" style="${a.closed ? 'opacity:.65;' : ''}" onclick="editBankAccount(${i})">
       <div class="info">
-        <div class="name">${escapeAttr(a.bankName)}</div>
+        <div class="name">${escapeAttr(a.bankName)}${(!a.closed && isDefaultAccount('bank', a.id)) ? ' <span class="tag-small">· Default</span>' : ''}${a.closed ? ' <span class="tag-small">· Closed ' + formatDate(a.closedAt || Date.now()) + '</span>' : ''}</div>
         <div class="sub">Balance ${bal$(remaining)}${extras.length ? ' • ' + extras.join(' • ') : ''}</div>
       </div>
       <div class="val">${bal$(a.amount)}</div>
     </div>
   `;
-  }).join('');
+  };
+  const idx = bankAccounts.map((a, i) => [a, i]), openRows = idx.filter(([a]) => !a.closed).map(([a, i]) => rowHtml(a, i)).join(''), closedRows = idx.filter(([a]) => a.closed);
+  list.innerHTML = (openRows || '<div class="empty-state">No open bank accounts.<br>Add one below.</div>') + (closedRows.length ? closedToggleRow(closedRows.length, showClosedBanks, 'toggleClosedBanks') + (showClosedBanks ? closedRows.map(([a, i]) => rowHtml(a, i)).join('') : '') : '');
 }
 
 // ---- Credit Cards ----
@@ -9432,6 +9624,7 @@ function cancelCreditCardForm(){
 function openAddCreditCard(fromAddExpense){
   editingCardIndex = null;
   returnToAddExpenseForCard = !!fromAddExpense;
+  syncDefaultSwitch('card', null);
   document.getElementById('in-card-name').value = '';
   document.getElementById('in-card-bank').value = 'SBI';
   document.getElementById('in-card-custom-bank').value = '';
@@ -9441,12 +9634,14 @@ function openAddCreditCard(fromAddExpense){
   document.getElementById('card-form-title').textContent = 'Add Credit Card';
   document.getElementById('card-save-btn').textContent = 'Save Credit Card';
   document.getElementById('card-delete-btn').style.display = 'none';
+  document.getElementById('card-close-btn').style.display = 'none'; document.getElementById('card-reopen-btn').style.display = 'none';
   goto('credit-card-form');
 }
 
 function editCreditCard(idx){
   editingCardIndex = idx;
   const card = creditCards[idx];
+  syncDefaultSwitch('card', card);
   const knownBanks = ['SBI', 'Union Bank', 'IDFC First Bank'];
   document.getElementById('in-card-name').value = card.cardName;
   if(knownBanks.includes(card.bankName)){
@@ -9459,9 +9654,11 @@ function editCreditCard(idx){
   document.getElementById('in-card-limit').value = card.limit;
   document.getElementById('err-card-limit').style.display = 'none';
   onCardBankChange();
-  document.getElementById('card-form-title').textContent = 'Edit Credit Card';
+  document.getElementById('card-form-title').textContent = card.closed ? 'Closed Credit Card' : 'Edit Credit Card';
   document.getElementById('card-save-btn').textContent = 'Update Credit Card';
-  document.getElementById('card-delete-btn').style.display = 'block';
+  document.getElementById('card-delete-btn').style.display = card.closed ? 'none' : 'block';
+  document.getElementById('card-close-btn').style.display = card.closed ? 'none' : 'block';
+  document.getElementById('card-reopen-btn').style.display = card.closed ? 'block' : 'none';
   goto('credit-card-form');
 }
 
@@ -9487,6 +9684,7 @@ function saveCreditCard(){
     newCardId = nextCardId++;
     creditCards.push({id: newCardId, cardName, bankName, limit});
   }
+  if(defaultSwitch.card) setDefaultAccount('card', newCardId); else ensureDefaultAccount('card');
   persist();
   editingCardIndex = null;
 
@@ -9507,8 +9705,10 @@ function saveCreditCard(){
 
 function deleteCreditCardFromEdit(){
   if(editingCardIndex === null) return;
+  { const c = creditCards[editingCardIndex], n = accountHistoryCount('card', c.id); if(n > 0){ explainCantDelete('card', c.cardName, n); return; } }
   trashToast('Credit card', moveToTrash('card', creditCards[editingCardIndex], editingCardIndex));
   creditCards.splice(editingCardIndex, 1);
+  ensureDefaultAccount('card');
   persist();
   editingCardIndex = null;
   goto('credit-cards');
@@ -9521,20 +9721,22 @@ function renderCreditCards(){
     list.innerHTML = '<div class="empty-state">No credit cards yet.<br>Add one below.</div>';
     return;
   }
-  list.innerHTML = creditCards.map((c, i) => {
+  const rowHtml = (c, i) => {
     const spent = cardSpent(c.id);
     const available = c.limit - spent;
     return `
-    <div class="list-row" onclick="editCreditCard(${i})">
+    <div class="list-row" style="${c.closed ? 'opacity:.65;' : ''}" onclick="editCreditCard(${i})">
       <div class="info">
-        <div class="name">${escapeAttr(c.cardName)}</div>
+        <div class="name">${escapeAttr(c.cardName)}${(!c.closed && isDefaultAccount('card', c.id)) ? ' <span class="tag-small">· Default</span>' : ''}${c.closed ? ' <span class="tag-small">· Closed ' + formatDate(c.closedAt || Date.now()) + '</span>' : ''}</div>
         <div class="sub">${escapeAttr(c.bankName)} • Limit ${bal$(c.limit)} • Available ${bal$(available)}</div>
         <div class="sub" style="margin-top:4px;">${billingSummaryText(c)}</div>
       </div>
-      <button type="button" class="rc-btn suggest" style="height:34px;padding:0 12px;font-size:12px;" onclick="event.stopPropagation();openBillingDates(${c.id})">${c.statementDay ? 'Edit dates' : 'Add billing dates'}</button>
+      ${c.closed ? '' : `<button type="button" class="rc-btn suggest" style="height:34px;padding:0 12px;font-size:12px;" onclick="event.stopPropagation();openBillingDates(${c.id})">${c.statementDay ? 'Edit dates' : 'Add billing dates'}</button>`}
     </div>
   `;
-  }).join('');
+  };
+  const idx = creditCards.map((c, i) => [c, i]), openRows = idx.filter(([c]) => !c.closed).map(([c, i]) => rowHtml(c, i)).join(''), closedRows = idx.filter(([c]) => c.closed);
+  list.innerHTML = (openRows || '<div class="empty-state">No open credit cards.<br>Add one below.</div>') + (closedRows.length ? closedToggleRow(closedRows.length, showClosedCards, 'toggleClosedCards') + (showClosedCards ? closedRows.map(([c, i]) => rowHtml(c, i)).join('') : '') : '');
 }
 
 // ===== js/340-status-clock.js =====
