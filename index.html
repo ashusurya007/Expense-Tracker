@@ -780,7 +780,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       </select>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button type="button" class="qa-link" onclick="openIndependentRefund()">+ Add Refund</button><button type="button" class="qa-link" onclick="renderRefundHistory()">Refund History</button><button type="button" class="qa-link" id="ae-select-toggle" style="margin-left:auto;" onclick="toggleAeSelectMode()">☑ Select</button></div>
-    <div id="ae-select-all-row" style="display:none;align-items:center;justify-content:space-between;margin:0 0 8px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;"><input type="checkbox" id="ae-select-all-chk" class="ae-chk" onchange="toggleSelectAllShown(this.checked)"> Select all shown</label><button type="button" class="qa-link" style="padding:2px 0;" onclick="toggleAeSelectMode()">Done</button></div>
+    <div id="ae-select-all-row" style="display:none;align-items:center;justify-content:space-between;margin:0 0 8px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;"><input type="checkbox" id="ae-select-all-chk" class="ae-chk" onchange="toggleSelectAllShown(this.checked)"> <span id="ae-select-all-label">Select all shown</span></label><button type="button" class="qa-link" style="padding:2px 0;" onclick="toggleAeSelectMode()">Done</button></div>
     <div class="total-line" id="ae-summary-line">Showing 0 expenses • ₹0.00 total</div>
     <div id="all-expense-list"></div>
   </div>
@@ -1221,6 +1221,13 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
         <div class="sl-sub" id="spike-sub">On · flags a purchase far above your usual</div>
       </div>
       <button type="button" class="tg on" id="tg-spike" role="switch" aria-checked="true" aria-label="Unusual spending alerts" onclick="event.stopPropagation();toggleSpikeAlerts()"><u></u></button>
+    </div>
+    <div class="settings-link-row" id="settings-damaged-row" style="display:none;" onclick="showDamagedDataNotice()">
+      <div>
+        <div class="sl-title">Damaged data copy</div>
+        <div class="sl-sub">A copy of data that couldn’t be read is kept here. Tap to download or delete it.</div>
+      </div>
+      <div class="sl-chevron">›</div>
     </div>
     <div class="settings-link-row" onclick="openSpouseRematch()">
       <div>
@@ -1991,10 +1998,90 @@ function cleanRecord(f, r){ // one record of a list field -> the cleaned record,
 function giveMissingIds(list, idf){ let mx = 0; list.forEach(r => { mx = Math.max(mx, Number(r[idf]) || 0); }); list.forEach(r => { if(r[idf] == null) r[idf] = ++mx; }); }
 
 // ---- Making state out of saved / backed-up / empty data ----
+// ---- Repairing damaged data (a bad backup file, or an entry written by hand) ----
+var lastRepairReport = {repaired: 0, skipped: 0, undated: 0};
+function parseMoney(v){ // 1000, "1,000", "₹1,000.50", " 250 " -> a number; anything else -> NaN
+  if(typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if(typeof v !== 'string') return NaN;
+  const s = v.replace(/[₹$\s,]/g, '').replace(/^rs\.?/i, '');
+  return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : NaN;
+}
+function parseDateTs(v){ // a time stamp, a numeric string, "2025-12-31", "31/12/2025" -> ms; anything else -> 0
+  if(typeof v === 'number') return (Number.isFinite(v) && v > 0) ? v : 0;
+  if(typeof v !== 'string' || !v.trim()) return 0;
+  const s = v.trim();
+  if(/^\d{10,13}$/.test(s)){ const n = Number(s); return s.length === 10 ? n * 1000 : n; }
+  const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/); // day first, as written in India
+  if(m){ const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12); return isNaN(d.getTime()) ? 0 : d.getTime(); }
+  const t = Date.parse(s); return Number.isFinite(t) && t > 0 ? t : 0;
+}
+function repairMoneyRecords(p){
+  const rep = lastRepairReport;
+  ['expenses', 'incomes', 'withdrawals', 'transfers', 'refunds', 'adjustments'].forEach(name => {
+    if(!Array.isArray(p[name])) return;
+    p[name] = p[name].filter(r0 => {
+      let r = r0, changed = false; const amt = parseMoney(r.amount);
+      if(!Number.isFinite(amt)){ rep.skipped++; return false; }            // no readable amount: nothing to keep
+      if(r.amount !== amt){ r.amount = amt; changed = true; }
+      if(!(typeof r.ts === 'number' && Number.isFinite(r.ts) && r.ts > 0)){ // missing or unreadable date
+        let ts = parseDateTs(r.ts) || parseDateTs(r.date) || parseDateTs(r.createdAt);
+        if(!ts){ ts = Date.now(); rep.undated++; }
+        r.ts = ts; changed = true;
+      }
+      if(changed) rep.repaired++;
+      return true;
+    });
+  });
+  [['bankAccounts', 'amount', true], ['creditCards', 'limit', true], ['loans', 'amount', false], ['recurring', 'amount', false], ['quickAdds', 'amount', false]].forEach(([name, field, mustHave]) => {
+    if(!Array.isArray(p[name])) return;
+    p[name].forEach(r => { const v = r[field]; if(typeof v === 'string'){ const n = parseMoney(v); if(Number.isFinite(n)){ r[field] = n; rep.repaired++; } else if(mustHave){ r[field] = 0; rep.repaired++; } } });
+  });
+}
+function plural(n, one, many){ return n + ' ' + (n === 1 ? one : many); }
+function importSummaryMessage(rep){
+  if(!rep.repaired && !rep.skipped) return 'Data imported successfully.';
+  let m = 'Data imported.';
+  if(rep.repaired) m += ' ' + plural(rep.repaired, 'entry had', 'entries had') + ' an amount or date in the wrong format and ' + (rep.repaired === 1 ? 'was' : 'were') + ' repaired' + (rep.undated ? ' (' + plural(rep.undated, 'had', 'had') + ' no date at all and ' + (rep.undated === 1 ? 'was' : 'were') + ' dated today)' : '') + '.';
+  if(rep.skipped) m += ' ' + plural(rep.skipped, 'entry', 'entries') + ' could not be read and ' + (rep.skipped === 1 ? 'was' : 'were') + ' skipped.';
+  return m;
+}
+// ---- If the saved data on this device cannot be read, keep a copy instead of overwriting it ----
+var DAMAGED_KEY = 'expense_tracker_damaged_copy_v1';
+function keepDamagedCopy(raw){
+  try{
+    if(typeof raw !== 'string' || !raw) return;
+    window.__damagedRaw = raw; window.__damagedAtBoot = true;
+    try{ const prev = localStorage.getItem(DAMAGED_KEY); if(prev) localStorage.setItem(DAMAGED_KEY + '_prev', prev); }catch(e){}
+    localStorage.setItem(DAMAGED_KEY, JSON.stringify({at: Date.now(), raw}));
+  }catch(e){ window.__damagedCopyFailed = true; }
+}
+function damagedCopyRecord(){ try{ const s = localStorage.getItem(DAMAGED_KEY); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
+function downloadDamagedCopy(){
+  const rec = damagedCopyRecord(), raw = (rec && rec.raw) || window.__damagedRaw;
+  if(!raw){ alert('No damaged copy is stored on this device.'); return; }
+  const url = URL.createObjectURL(new Blob([raw], {type: 'text/plain'})), a = document.createElement('a');
+  a.href = url; a.download = 'expense-tracker-damaged-data-' + new Date().toISOString().slice(0, 10) + '.txt';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+function deleteDamagedCopy(){
+  if(!confirm('Delete the damaged copy? This cannot be undone.')) return;
+  try{ localStorage.removeItem(DAMAGED_KEY); localStorage.removeItem(DAMAGED_KEY + '_prev'); }catch(e){}
+  window.__damagedRaw = null; closeModal(); try{ renderSettingsSummary(); }catch(e){}
+}
+function showDamagedDataNotice(){
+  const rec = damagedCopyRecord(), when = rec && rec.at ? ' (saved ' + new Date(rec.at).toLocaleString('en-IN') + ')' : '';
+  openModal('We couldn’t read your saved data', 'A copy was kept', `<div class="helptext" style="margin:0 0 10px;">The data saved on this device was damaged and could not be opened, so the app started with a fresh setup. ${window.__damagedCopyFailed ? '<b>A copy could not be stored on the device, so download it now.</b>' : 'A copy of the damaged data was kept' + escapeHtml(when) + ', so nothing is lost for good.'}</div>
+    <div class="helptext" style="margin:0 0 10px;">If you have a backup file, restore it from Settings. You can also download the damaged copy.</div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="downloadDamagedCopy()">Download the damaged copy</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="deleteDamagedCopy()">Delete the copy</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">OK</button>`);
+}
 function normalizeState(saved){ // any saved or backed-up object -> a complete, clean state object
+  lastRepairReport = {repaired: 0, skipped: 0, undated: 0};
   const p = Object.assign({}, saved);
   // a list can only hold records: drop junk (null, numbers, text) BEFORE any upgrade step touches it, so one bad entry can't stop the rest from loading
-  STATE_FIELDS.forEach(f => { if(f.kind === 'list' && Array.isArray(p[f.name])) p[f.name] = p[f.name].filter(r => r && typeof r === 'object' && !Array.isArray(r)); });
+  STATE_FIELDS.forEach(f => { if(f.kind === 'list' && Array.isArray(p[f.name])){ const n0 = p[f.name].length; p[f.name] = p[f.name].filter(r => r && typeof r === 'object' && !Array.isArray(r)); lastRepairReport.skipped += n0 - p[f.name].length; } });
+  repairMoneyRecords(p); // text amounts ("1,000"), missing dates, entries with no amount
   STATE_MIGRATIONS.forEach(m => { try{ m(p); }catch(e){ console.warn('Skipped a data upgrade step that could not run on this data.', e); } });
   const s = {};
   STATE_FIELDS.forEach(f => {
@@ -2007,11 +2094,13 @@ function normalizeState(saved){ // any saved or backed-up object -> a complete, 
 function emptyState(){ const s = {}; STATE_FIELDS.forEach(f => { s[f.name] = f.normalize(undefined); }); return s; }
 function firstRunState(){ const s = emptyState(); STATE_FIELDS.forEach(f => { if(f.firstRun) s[f.name] = f.firstRun(); }); return s; }
 function loadState(){
+  let raw = null;
   try{
-    const raw = (window.__stateRaw !== undefined) ? window.__stateRaw : localStorage.getItem(STORAGE_KEY);
+    raw = (window.__stateRaw !== undefined) ? window.__stateRaw : localStorage.getItem(STORAGE_KEY);
     if(raw) return normalizeState(JSON.parse(raw));
   }catch(e){
     console.warn("Could not read saved data, starting fresh.", e);
+    keepDamagedCopy(raw); // the next save would overwrite it: keep a copy first
   }
   return firstRunState(); // first-ever run
 }
@@ -2053,6 +2142,7 @@ function snapshotState(){ const o = {}; STATE_FIELDS.forEach(f => { o[f.name] = 
 
 // ---- Session state: things the screens remember while the app is open (not saved) ----
 let appliedCustomNames = new Set();
+var appliedRetiredNames = new Set(); // retired names this file added to removedFromNewEntryCategories (so a restored older config can release them)
 const TRASH_DAYS = 30;
 const HIDE_KEY = 'expense_tracker_hide_balances', BACKUP_KEY = 'expense_tracker_last_backup'; // per-device settings, not part of your data
 let hideBalances = false; try{ hideBalances = localStorage.getItem(HIDE_KEY) === '1'; }catch(e){}
@@ -2098,6 +2188,7 @@ function migrateExpenseIds(){
   seedStarterTags();
   mergeStaleCategories();
   mergeDuplicateSubcategories();
+  try{ const moved = applyCategoryRenames(), blank = repairBlankCategories(); if(moved || blank) applyCustomCategories(); }catch(e){ /* the very first start-up pass runs before the category tables exist; it runs again on the next save and at the end of start-up */ }
   const used=new Set(expenses.filter(e=>e.id!=null).map(e=>String(e.id))); let n=0;
   expenses.forEach(e=>{ if(e.id!=null) return;
     const legacy='legacy_'+(e.createdAt||e.ts)+'_'+String(e.amount)+'_'+String(e.category).replace(/[^a-z0-9]/gi,'');
@@ -2697,6 +2788,7 @@ function subcategoryDisplayName(name){ return `${subcategoryIcons[name] || '•'
 // Categories the Summary pie chart can be filtered to. Excludes "Credit Card Bill
 // Payment" since that category is already always excluded from the chart entirely.
 const removedFromNewEntryCategories = new Set(['Medical / Health', 'Rent', 'House Maid Payment', 'Mobile & Internet Recharge', 'Petrol']);
+var BASE_CATEGORY_NAMES = new Set(Object.keys(categoryColors)); // the built-in names, before any of yours are added
 let filterableCategories = Object.keys(categoryColors).filter(c => c !== 'Credit Card Bill Payment' && !removedFromNewEntryCategories.has(c)); // old names are merged away, so no empty duplicates in filters
 let selectableCategories = filterableCategories.filter(c => !removedFromNewEntryCategories.has(c));
 let knownCategorySet = new Set(filterableCategories);
@@ -3123,7 +3215,7 @@ function resetAddForm(){
   { const qi = document.getElementById('qt-input'), qp = document.getElementById('qt-preview'); if(qi) qi.value = ''; if(qp) qp.textContent = ''; }
   document.getElementById('in-note').value = '';
   document.getElementById('in-date').value = todayStr();
-  document.getElementById('in-category').value = 'Groceries';
+  { const cs = document.getElementById('in-category'); cs.value = defaultCategoryName(); if(!cs.value && cs.options.length) cs.selectedIndex = 0; } // always a category that exists
   const tagSel = document.getElementById('in-expense-tag'); if(tagSel) tagSel.value = '';
   document.getElementById('err-amount').style.display = 'none';
   onCategoryChange();
@@ -3451,6 +3543,7 @@ function saveExpense(){
   if(splitModeOn){ saveSplitExpense(amount); return; }
 
   const category = document.getElementById('in-category').value;
+  if(!category || !String(category).trim()){ alert('Please choose a category.'); return; } // an expense with no category would never appear in any report
   const note = document.getElementById('in-note').value;
   const dateVal = document.getElementById('in-date').value || todayStr();
 
@@ -4550,14 +4643,16 @@ function refreshCategoryDropdown(){
   const sel = document.getElementById('in-category'); if(!sel) return;
   const prev = sel.value, all = [...selectableCategories, 'Credit Card Bill Payment'].sort((a, b) => a.localeCompare(b));
   sel.innerHTML = all.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(categoryDisplayName(c))}</option>`).join('');
-  sel.value = all.includes(prev) ? prev : (all.includes('Groceries') ? 'Groceries' : all[0]);
+  sel.value = all.includes(prev) ? prev : (all.includes(defaultCategoryName()) ? defaultCategoryName() : all[0]);
+  if(!sel.value && sel.options.length) sel.selectedIndex = 0;
 }
 function applyCustomCategories(){
   const cfg = customCategoryConfig;
   appliedCustomNames.forEach(n => { if(!(cfg.added || []).some(c => c && c.name === n)){ delete categoryColors[n]; delete categoryIcons[n]; } }); // renamed or removed ones go away
   appliedCustomNames = new Set();
   (cfg.added || []).forEach(c => { if(c && c.name){ categoryColors[c.name] = (c.color && cssSafe(c.color)) || '#68D6B0'; /* a colour from a backup or the cloud can't carry CSS */ categoryIcons[c.name] = c.icon || '📁'; appliedCustomNames.add(c.name); } });
-  (cfg.retired || []).forEach(c => removedFromNewEntryCategories.add(c));
+  appliedRetiredNames.forEach(n => removedFromNewEntryCategories.delete(n)); appliedRetiredNames = new Set(); // a restored older config must be able to release names
+  (cfg.retired || []).forEach(c => { if(!removedFromNewEntryCategories.has(c)){ removedFromNewEntryCategories.add(c); appliedRetiredNames.add(c); } });
   Object.keys(categorySubOptions).forEach(k => { if(k in BASE_SUB_OPTIONS) categorySubOptions[k] = BASE_SUB_OPTIONS[k].slice(); else delete categorySubOptions[k]; });
   Object.keys(cfg.subAdded).forEach(cat => { const base = categorySubOptions[cat] || []; categorySubOptions[cat] = base.concat((cfg.subAdded[cat] || []).filter(x => !base.includes(x))); });
   Object.keys(cfg.subHidden).forEach(cat => { const h = new Set(cfg.subHidden[cat] || []); if(categorySubOptions[cat]) categorySubOptions[cat] = categorySubOptions[cat].filter(x => !h.has(x)); });
@@ -4571,6 +4666,49 @@ function applyCustomCategories(){
   [selectedCategoriesFilter, typeof lifetimeSelectedCategoriesFilter !== 'undefined' ? lifetimeSelectedCategoriesFilter : new Set()].forEach(set => [...set].forEach(c => { if(!filterableCategories.includes(c)) set.delete(c); }));
   refreshCategoryDropdown();
   try{ refreshIncomeSourceDropdown(); }catch(e){ /* the income form is not built yet during the very first load */ }
+}
+// ---- Categories that always exist, renames that are followed, and names that can be reused ----
+function resolveRenamed(cat){ // follows renamed-away names to where the spending lives now
+  const r = (customCategoryConfig && customCategoryConfig.renamed) || {}; let c = cat, guard = 0;
+  while(typeof c === 'string' && Object.prototype.hasOwnProperty.call(r, c) && guard++ < 12) c = r[c];
+  return c;
+}
+function categoryIsActive(k){ // a live category right now (as opposed to a name that was renamed or merged away)
+  const cfg = customCategoryConfig || {};
+  return (cfg.added || []).some(c => c && c.name === k)
+    || (BASE_CATEGORY_NAMES.has(k) && !(cfg.retired || []).includes(k) && !removedFromNewEntryCategories.has(k));
+}
+function defaultCategoryName(){ // what a new entry starts on: Groceries (or what it was renamed to), else a category that really exists
+  const sel = selectableCategories || [], g = resolveRenamed('Groceries');
+  if(sel.includes(g)) return g;
+  if(sel.includes('Groceries')) return 'Groceries';
+  if(sel.includes('Others')) return 'Others';
+  return sel.filter(c => !isChargeCategory(c)).slice().sort((a, b) => a.localeCompare(b))[0] || sel[0] || 'Others';
+}
+function repairBlankCategories(){ // an entry with no category never reaches a report: move it to Others
+  let n = 0; const blank = c => typeof c !== 'string' || !c.trim();
+  [expenses, refunds, recurring, quickAdds].forEach(a => (a || []).forEach(o => { if(o && 'category' in o ? blank(o.category) : (o && o.type !== 'income' && a !== refunds && a !== recurring && a !== quickAdds && blank(o.category))){ o.category = 'Others'; if('color' in o){ try{ o.color = getBreakdownColor('Others', o.subCategory); }catch(e){} } n++; } }));
+  if(n){ try{ upgradedOnLoad = true; }catch(e){} }
+  return n;
+}
+function applyCategoryRenames(){ // records that arrive under an old name (older backup, another device) follow the rename
+  const cfg = customCategoryConfig, r = (cfg && cfg.renamed) || {}; if(!Object.keys(r).length) return 0;
+  let n = 0; const follow = k => Object.prototype.hasOwnProperty.call(r, k) && !categoryIsActive(k) && resolveRenamed(k) !== k;
+  const mv = o => { if(o && typeof o.category === 'string' && follow(o.category)){ const to = resolveRenamed(o.category); o.category = to; if('color' in o){ try{ o.color = getBreakdownColor(to, o.subCategory); }catch(e){} } n++; } };
+  [expenses, refunds, recurring, quickAdds].forEach(a => (a || []).forEach(mv)); (trash || []).forEach(t => mv(t && t.record));
+  Object.keys(budgets || {}).forEach(k => { if(follow(k)){ const to = resolveRenamed(k); if(budgets[to] == null) budgets[to] = budgets[k]; delete budgets[k]; n++; } });
+  Object.keys(lastTagByCategory || {}).forEach(k => { if(follow(k)){ const to = resolveRenamed(k); if(lastTagByCategory[to] == null) lastTagByCategory[to] = lastTagByCategory[k]; delete lastTagByCategory[k]; } });
+  if(n){ try{ upgradedOnLoad = true; }catch(e){} }
+  return n;
+}
+function categoryNameReleasable(k){ // a name you renamed or merged away is free to use again
+  const cfg = customCategoryConfig || {};
+  return (cfg.retired || []).includes(k) || (!!cfg.renamed && Object.prototype.hasOwnProperty.call(cfg.renamed, k) && !(cfg.added || []).some(c => c && c.name === k));
+}
+function releaseCategoryName(name){ // make the name a normal, un-redirected category again
+  try{ applyCategoryRenames(); }catch(e){} // first move any spending still under the old name to where it belongs
+  const cfg = customCategoryConfig; if(cfg.renamed) delete cfg.renamed[name];
+  cfg.retired = (cfg.retired || []).filter(x => x !== name);
 }
 function afterCategoryChange(){ applyCustomCategories(); persist(); renderHome(); renderSummary(); renderAllExpenses(); renderSettingsSummary(); }
 function mergeCategoryData(from, to, combineBudgets){
@@ -5205,11 +5343,14 @@ function openAddCategoryModal(){
     <div class="field" style="flex:1;"><label for="nc-color">Colour</label><select id="nc-color">${CAT_PALETTE.map(([n, c]) => `<option value="${escapeAttr(c)}">${escapeAttr(n)}</option>`).join('')}</select></div></div>
     <div class="err" id="nc-err"></div><button type="button" class="save-btn" style="margin-top:0;" onclick="saveNewCategory()">Create category</button>`);
 }
-function categoryNameTaken(name, except){ return Object.keys(categoryColors).some(k => k !== except && k.toLowerCase() === name.toLowerCase()); }
+function categoryNameTaken(name, except){ return Object.keys(categoryColors).some(k => k !== except && k.toLowerCase() === name.toLowerCase() && !categoryNameReleasable(k)); }
 function saveNewCategory(){
   const name = document.getElementById('nc-name').value.trim().replace(/\s+/g, ' '), icon = document.getElementById('nc-icon').value.trim() || '📁', color = document.getElementById('nc-color').value, err = document.getElementById('nc-err');
   if(!name){ err.textContent = 'Enter a name.'; err.style.display = 'block'; return; }
   if(categoryNameTaken(name)){ err.textContent = 'A category with that name already exists.'; err.style.display = 'block'; return; }
+  const cfg0 = customCategoryConfig, revived = Object.keys(categoryColors).find(k => k.toLowerCase() === name.toLowerCase() && BASE_CATEGORY_NAMES.has(k) && (cfg0.retired || []).includes(k)); // a built-in you renamed away comes back as itself
+  if(revived){ releaseCategoryName(revived); afterCategoryChange(); openCategoryManager(); showToast('Category added', categoryDisplayName(revived)); return; }
+  releaseCategoryName(name);
   customCategoryConfig.added.push({name, icon, color}); afterCategoryChange(); openCategoryManager(); showToast('Category added', icon + ' ' + name);
 }
 function openCategoryDetailModal(cat){
@@ -5237,10 +5378,12 @@ function saveRenameCategory(){
   if(categoryNameTaken(nn, old)){ err.textContent = 'That name already exists. Use Merge instead.'; err.style.display = 'block'; return; }
   const subs = catSubs(old), ci = cfg.added.findIndex(c => c.name === old), icon = categoryIcons[old] || '📁', color = categoryColors[old] || '#68D6B0', wasHidden = (cfg.hidden || []).includes(old), hiddenSubs = cfg.subHidden[old];
   mergeCategoryData(old, nn, false);
-  if(ci >= 0) cfg.added[ci].name = nn; else { cfg.added.push({name: nn, icon, color}); cfg.retired = [...new Set([...(cfg.retired || []), old])]; }
+  const revive = BASE_CATEGORY_NAMES.has(nn) && (cfg.retired || []).includes(nn); // renaming back to a built-in name you renamed away
+  if(revive){ if(ci >= 0) cfg.added.splice(ci, 1); else cfg.retired = [...new Set([...(cfg.retired || []), old])]; cfg.retired = cfg.retired.filter(x => x !== nn); }
+  else if(ci >= 0) cfg.added[ci].name = nn; else { cfg.added.push({name: nn, icon, color}); cfg.retired = [...new Set([...(cfg.retired || []), old])]; }
   cfg.subAdded[nn] = subs; if(hiddenSubs) cfg.subHidden[nn] = hiddenSubs; delete cfg.subAdded[old]; delete cfg.subHidden[old];
   cfg.hidden = (cfg.hidden || []).filter(x => x !== old); if(wasHidden) cfg.hidden.push(nn);
-  cfg.renamed[old] = nn; Object.keys(cfg.renamed).forEach(k => { if(cfg.renamed[k] === old) cfg.renamed[k] = nn; });
+  delete cfg.renamed[nn]; cfg.renamed[old] = nn; Object.keys(cfg.renamed).forEach(k => { if(cfg.renamed[k] === old) cfg.renamed[k] = nn; }); // (nn is a live name now, so it redirects nowhere)
   afterCategoryChange(); openCategoryDetailModal(nn); showToast('Category renamed', old + ' → ' + nn);
 }
 function openMergeCategoryModal(){
@@ -5252,7 +5395,8 @@ function executeMergeCategories(){
   if(from === to){ err.textContent = 'Pick two different categories.'; err.style.display = 'block'; return; }
   const blocked = mergeBlockedByCharges(from, to); if(blocked){ err.textContent = `${blocked} expense${blocked === 1 ? '' : 's'} in “${from}” were paid in a way that doesn’t fit ${to} (charges are billed to a bank account or card). Change those first.`; err.style.display = 'block'; return; }
   if(!confirm(`Move all expenses, refunds, budgets and shortcuts from “${from}” into “${to}”? “${from}” will then disappear.`)) return;
-  mergeCategoryData(from, to, true); retireCategory(from); customCategoryConfig.renamed[from] = to;
+  mergeCategoryData(from, to, true); retireCategory(from); delete customCategoryConfig.renamed[to]; customCategoryConfig.renamed[from] = to;
+  Object.keys(customCategoryConfig.renamed).forEach(k => { if(customCategoryConfig.renamed[k] === from) customCategoryConfig.renamed[k] = to; });
   afterCategoryChange(); openCategoryManager(); showToast('Categories merged', from + ' → ' + to);
 }
 function openSubForm(cat, old){
@@ -5280,7 +5424,7 @@ function renderCatsSummary(){ const el = document.getElementById('settings-cats-
 // ===== js/130-split-expenses.js =====
 // Split one purchase across categories
 // ================= Split one purchase across categories =================
-function defaultSplitLine(cat, amt){ return {category: cat || 'Groceries', subCategory: '', tagId: '', amount: amt || '', existingId: null}; }
+function defaultSplitLine(cat, amt){ return {category: cat || defaultCategoryName(), subCategory: '', tagId: '', amount: amt || '', existingId: null}; }
 function resetSplitMode(){
   const was = splitModeOn;
   splitModeOn = false; splitLines = []; editingSplitGroupId = null;
@@ -5301,7 +5445,7 @@ function toggleSplitMode(){
   const tg = document.getElementById('tg-split'); tg.classList.toggle('on', splitModeOn); tg.setAttribute('aria-checked', String(splitModeOn));
   document.getElementById('split-builder').style.display = splitModeOn ? 'block' : 'none';
   if(splitModeOn && splitLines.length < 2){
-    const cur = document.getElementById('in-category').value, first = selectableCategories.includes(cur) ? cur : 'Groceries', second = first === 'Groceries' ? 'Gifts & Donations' : 'Groceries', total = parseFloat(document.getElementById('in-amount').value) || 0;
+    const cur = document.getElementById('in-category').value, first = (selectableCategories.includes(cur) && !isChargeCategory(cur)) ? cur : defaultCategoryName(), alt = selectableCategories.includes('Gifts & Donations') ? 'Gifts & Donations' : (selectableCategories.find(c => c !== first && !isChargeCategory(c)) || 'Others'), second = first === defaultCategoryName() ? alt : defaultCategoryName(), total = parseFloat(document.getElementById('in-amount').value) || 0;
     const half = total > 0 ? Math.round(total * 50) / 100 : '';
     splitLines = [defaultSplitLine(first, half), defaultSplitLine(second, total > 0 ? Math.round((total - half) * 100) / 100 : '')];
     renderSplitLines();
@@ -5356,6 +5500,7 @@ function saveSplitExpense(total){
   if(splitLines.length < 2){ alert('Add at least two parts.'); return; }
   const parsed = splitLines.map(l => Object.assign({}, l, {num: parseFloat(l.amount)}));
   if(parsed.some(l => isChargeCategory(l.category))){ alert('Bank charges and fees can’t be part of a split purchase. Log them as their own expense.'); return; }
+  if(parsed.some(l => !l.category || !String(l.category).trim())){ alert('Choose a category for every part.'); return; }
   if(parsed.some(l => !(l.num > 0))){ alert('Every part needs an amount greater than 0.'); return; }
   const sum = Math.round(parsed.reduce((s, l) => s + l.num, 0) * 100) / 100;
   if(Math.abs(sum - total) >= 0.01){ alert(`The parts add up to ${fmtRupees(sum)}, but the payment is ${fmtRupees(total)}.`); return; }
@@ -5420,6 +5565,7 @@ function syncAeBulkBar(){
   const sel = aeSelected(); bar.classList.toggle('visible', aeSelectMode && sel.length > 0);
   if(sel.length) document.getElementById('ae-bulk-count').textContent = `${sel.length} selected · ${fmtRupees(sel.reduce((s, e) => s + Number(e.amount || 0), 0))}`;
   const c = document.getElementById('ae-select-all-chk'); if(c) c.checked = aeVisibleIds.length > 0 && aeVisibleIds.every(id => aeSelectedIds.has(id));
+  const lbl = document.getElementById('ae-select-all-label'); if(lbl) lbl.textContent = 'Select all ' + aeVisibleIds.length + ' matching'; // covers every match, not only the rows drawn so far
 }
 function openBulkCategoryModal(){
   const ok = aeSelected().filter(aeEligible); if(!ok.length){ alert('Card-bill payments and loan entries can’t have their category changed.'); return; }
@@ -7791,6 +7937,8 @@ function aeOutsideRangeHint(terms){ // '' unless a search/filter is active, a da
   const where = aeRangePreset === 'month' ? 'this month' : aeRangePreset === 'week' ? 'this week' : 'the selected dates';
   return {n, where};
 }
+var AE_PAGE = 150, aeShown = 150, aeShownSig = '';
+function aeShowMore(){ aeShown += AE_PAGE; renderAllExpenses(); }
 function renderAllExpenses(){
   refreshMonthRanges();
   const refundAction = document.getElementById("refund-independent-action"); if(refundAction) refundAction.style.display="inline-flex";
@@ -7818,7 +7966,8 @@ function renderAllExpenses(){
       return true;
     });
 
-  aeVisibleIds = entries.map(([i, e]) => e.id).filter(x => x != null).map(String); syncAeBulkBar();
+  { const sig = [aeSearch, aeTagFilter, aeRangeFromTs, aeRangeToTs, aePaidFrom].join('|'); if(sig !== aeShownSig){ aeShown = AE_PAGE; aeShownSig = sig; } } // a new search or filter starts from the top
+  aeVisibleIds = entries.map(([i, e]) => e.id).filter(x => x != null).map(String); syncAeBulkBar(); // (totals and "select all" below still cover everything that matches)
   const actRefunds = refunds.filter(r => {
     if(!expenseMatchesSearch(r, terms)) return false;
     if(aeTagFilter === 'untagged' && r.tagId != null) return false;
@@ -7847,11 +7996,12 @@ function renderAllExpenses(){
       : `<div class="empty-state">No expenses match this filter${escapeAttr(hint ? ' ' + hint.where : '')}.${found}<br>${allTimeBtn}</div>`;
     return;
   }
-  const rowItems = entries.map(([i, e]) => ({ts: e.ts, html: expenseRowHtml(e, i)}));
+  const rowItems = entries.map(([i, e]) => ({ts: e.ts, get html(){ return expenseRowHtml(e, i); }})); // built only when the row is actually shown (see the paging below)
   actRefunds.slice().sort((a, b) => b.ts - a.ts).forEach(r => { // slot each refund in by date, between the expenses around it
     const k = rowItems.findIndex(x => x.ts <= r.ts), item = {ts: r.ts, html: refundActivityRowHtml(r)};
     if(k < 0) rowItems.push(item); else rowItems.splice(k, 0, item); });
-  list.innerHTML = (hint ? `<div class="helptext" style="margin:0 0 10px;">${escapeAttr(hint.n)} more match${hint.n === 1 ? '' : 'es'} outside ${escapeAttr(hint.where)}. <button type="button" class="qa-link" onclick="setAllExpensesRange('all')">Show all time</button></div>` : '') + rowItems.map(x => x.html).join('');
+  list.innerHTML = (hint ? `<div class="helptext" style="margin:0 0 10px;">${escapeAttr(hint.n)} more match${hint.n === 1 ? '' : 'es'} outside ${escapeAttr(hint.where)}. <button type="button" class="qa-link" onclick="setAllExpensesRange('all')">Show all time</button></div>` : '') + rowItems.slice(0, aeShown).map(x => x.html).join('')
+    + (rowItems.length > aeShown ? `<div style="text-align:center;padding:14px 0;"><button type="button" class="save-btn" style="margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="aeShowMore()">Show ${Math.min(AE_PAGE, rowItems.length - aeShown)} more · ${rowItems.length - aeShown} left</button></div>` : '');
 }
 function refundActivityRowHtml(r){
   const linked = r.originalExpenseId != null, tg = r.tagId != null ? tagName(r.tagId) : '';
@@ -8873,13 +9023,14 @@ function importData(event){
     try{
       const parsed = JSON.parse(reader.result);
       if(!Array.isArray(parsed.expenses)) throw new Error("Invalid file format");
-      replaceState(normalizeState(parsed));
+      const next = normalizeState(parsed), report = lastRepairReport;
+      replaceState(next);
       persist();
       document.getElementById('in-cash-start').value = cashStart;
       renderHome();
       renderSummary(); renderTagsView(); populateAeTagFilter();
       renderSettingsSummary();
-      alert("Data imported successfully.");
+      alert(importSummaryMessage(report));
     }catch(e){
       alert("This doesn't look like a valid backup file.");
     }
@@ -8902,6 +9053,7 @@ function resetData(){
 // Settings page summary rows
 // ---- Settings page summary rows ----
 function renderSettingsSummary(){
+  { const dr = document.getElementById('settings-damaged-row'); if(dr) dr.style.display = damagedCopyRecord() ? '' : 'none'; }
   { const ms = document.getElementById('settings-method-sub'); if(ms) ms.textContent = payMethodLabel(defaultPayMethod()); }
   renderSpikeToggle(); syncAppLockUI(); renderYirSummary(); renderCatsSummary(); renderTrashCount(); renderLastBackup(); renderSubsSummary(); renderRecapSummary();
   const bankSub = document.getElementById('settings-bank-sub');
@@ -10042,6 +10194,8 @@ sortTransfers();
 buildRangeBar('transfer');
 updateClock();
 setInterval(updateClock, 15000);
+try{ const fixed = applyCategoryRenames() + repairBlankCategories(); if(fixed){ applyCustomCategories(); persist(); } }catch(e){}
+try{ if(window.__damagedAtBoot) showDamagedDataNotice(); }catch(e){}
 runAutoAdd();
 renderHome();
 renderSummary();
