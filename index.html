@@ -1400,6 +1400,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       Import data (.json)
       <input type="file" accept=".json,application/json,.txt,text/plain" id="import-file" style="display:none" onchange="importData(event)">
     </label>
+    <button class="save-btn" style="background:var(--surface);color:var(--text);border:1px solid var(--border);margin-top:10px;" onclick="undoLastImport()">Undo last import</button>
     <button class="save-btn" style="background:var(--danger);margin-top:10px;" onclick="resetData()">Reset all data</button>
   </div>
 
@@ -1890,7 +1891,7 @@ const STORAGE_KEY = "expense_tracker_data_v1";
 // ---- Saving to this device: IndexedDB (falls back to localStorage if the browser has no IndexedDB) ----
 let __latestJson = null, __writerP = null, __saveErrShown = false;
 function kvSetState(stored){
-  if(window.__idbOk) return idbSet('state', stored);
+  if(window.__idbOk) return idbSet('state', stored).then(() => { try{ localStorage.setItem('expense_tracker_in_idb', '1'); }catch(e){} });
   return new Promise((res, rej) => { try{ localStorage.setItem(STORAGE_KEY, stored); res(); }catch(e){ rej(e); } });
 }
 function handleSaveFailure(stored, e){ // 'stored' is what would have been written: already encrypted if encryption is on, and never plain text in that case
@@ -1953,15 +1954,9 @@ const numberField = (name, o) => Object.assign({name, kind: 'value', sync: true,
 const flagField   = (name, o) => Object.assign({name, kind: 'value', sync: true, normalize: v => v === true}, o);
 const valueField  = (name, o) => Object.assign({name, kind: 'value', sync: true}, o);
 
-// What a brand-new install starts with, so the charts aren't empty. Flagged `sample` so a first cloud sync can tell them from real entries.
-const sampleExpenses = () => [
-  {amount: 450, category: "Groceries", method: "Cash", note: "Weekly vegetables", color: "#2E7D32", ts: Date.now()-3600000, sample: true},
-  {amount: 1299, category: "Online Shopping", method: "Bank", note: "Headphones (Amazon)", color: "#C62828", ts: Date.now()-90000000, sample: true}
-];
-
 const STATE_FIELDS = [
   // ---- money records ----
-  listField('expenses',     {firstRun: sampleExpenses}),
+  listField('expenses'),
   listField('incomes'),
   listField('refunds',      {counter: 'nextRefundId'}),   // distinct refund records; never stored as income or expense
   listField('withdrawals'),                               // cash taken out of a bank account / credit card (not expenses)
@@ -1969,9 +1964,9 @@ const STATE_FIELDS = [
   listField('adjustments',  {counter: 'nextAdjustmentId'}),
   listField('loans',        {counter: 'nextLoanId'}),     // money lent to / borrowed from people (kept apart from expenses and income)
   // ---- accounts ----
-  listField('bankAccounts', {counter: 'nextBankId', trashKind: 'bank', firstRun: () => [{id: 1, bankName: 'SBI', amount: 25000}, {id: 2, bankName: 'Union Bank', amount: 15000}]}),
-  listField('creditCards',  {counter: 'nextCardId', trashKind: 'card', firstRun: () => [{id: 1, cardName: 'Regalia', bankName: 'HDFC Bank', limit: 100000}]}),
-  numberField('cashStart',  {firstRun: () => 3000}),
+  listField('bankAccounts', {counter: 'nextBankId', trashKind: 'bank'}),
+  listField('creditCards',  {counter: 'nextCardId', trashKind: 'card'}),
+  numberField('cashStart'),
   // ---- shortcuts, schedules, budgets ----
   listField('quickAdds',    {counter: 'nextQuickId', trashKind: 'quickadd'}),   // one-tap expense shortcuts shown on Home
   listField('recurring',    {counter: 'nextRecurringId', trashKind: 'recurring'}), // repeating expenses / income that must be confirmed when due
@@ -9476,17 +9471,16 @@ function importData(event){
   const file = event.target.files[0];
   if(!file) return;
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try{
       const parsed = JSON.parse(reader.result);
       if(!Array.isArray(parsed.expenses)) throw new Error("Invalid file format");
       const next = normalizeState(parsed), report = lastRepairReport;
-      replaceState(next);
-      persist();
-      document.getElementById('in-cash-start').value = cashStart;
-      renderHome();
-      renderSummary(); renderTagsView(); populateAeTagFilter();
-      renderSettingsSummary();
+      const count = s => `${s.expenses.length} expenses, ${s.incomes.length} income entries, ${s.bankAccounts.length} bank accounts, ${s.creditCards.length} cards`;
+      if(!confirm(`Replace ALL data with this file?\n\nNow: ${count(snapshotState())}\nFile: ${count(next)}`)){ event.target.value = ''; return; }
+      try{ await keepPreImportCopy(); }
+      catch(e){ if(!confirm('Could not keep a copy of your current data, so this import can’t be undone. Import anyway?')){ event.target.value = ''; return; } }
+      applyImportedState(next);
       alert(importSummaryMessage(report));
     }catch(e){
       alert("This doesn't look like a valid backup file.");
@@ -9496,9 +9490,38 @@ function importData(event){
   reader.readAsText(file);
 }
 
+const PRE_IMPORT_KEY = 'state_before_import';
+async function keepPreImportCopy(){ // stored the same way as the live data, so it stays encrypted if encryption is on
+  const json = stateJson(), stored = vaultActive() ? await window.vaultCrypto.encrypt(window.__vault.key, json) : json;
+  if(window.__idbOk) await idbSet(PRE_IMPORT_KEY, stored); else localStorage.setItem(PRE_IMPORT_KEY, stored);
+}
+async function dropPreImportCopy(){
+  try{ localStorage.removeItem(PRE_IMPORT_KEY); if(window.__idbOk) await idbDel(PRE_IMPORT_KEY); }catch(e){}
+}
+function applyImportedState(next){
+  replaceState(next);
+  persist();
+  document.getElementById('in-cash-start').value = cashStart || '';
+  renderHome();
+  renderSummary(); renderTagsView(); populateAeTagFilter();
+  renderSettingsSummary();
+}
+async function undoLastImport(){
+  try{
+    let stored = window.__idbOk ? await idbGet(PRE_IMPORT_KEY) : localStorage.getItem(PRE_IMPORT_KEY);
+    if(!stored){ alert('There is no import to undo.'); return; }
+    if(window.vaultCrypto.isEnvelope(stored)) stored = await window.vaultCrypto.decrypt(window.__vault.key, stored);
+    if(!confirm('Go back to the data you had before the last import? Changes made since then will be lost.')) return;
+    applyImportedState(normalizeState(JSON.parse(stored)));
+    await dropPreImportCopy();
+    alert('Your earlier data is back.');
+  }catch(e){ console.warn(e); alert('Couldn’t restore the earlier data. Nothing was changed.'); }
+}
+
 function resetData(){
   if(!confirm("This will permanently delete all expenses, income, adjustments, accounts, cards, and balances saved in this browser. Continue?")) return;
   replaceState(emptyState());
+  dropPreImportCopy();
   selectedTagDetailId = null; aeTagFilter = 'all';
   persist();
   document.getElementById('in-cash-start').value = '';
@@ -10537,6 +10560,7 @@ async function vaultEnable(pass){
   }
   try{ await idbDel('state_premigration'); }catch(e){}   // the one-time plain-text backup from the storage upgrade
   try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+  await dropPreImportCopy();
 }
 async function vaultChangePass(oldPass, newPass){
   const vc = window.vaultCrypto, raw = await vc.unwrapRaw(oldPass, window.__vault.meta); // throws if the old passphrase is wrong
@@ -10735,8 +10759,8 @@ function showUpdateBanner(){
       o.querySelector('#vault-show').addEventListener('change', function(e){ pass.type = e.target.checked ? 'text' : 'password'; });
       o.querySelector('#vault-erase').addEventListener('click', async function(){
         if(!confirm('Erase ALL data stored on this device?\n\nThis cannot be undone. Restore from a backup file or cloud sync afterwards.')) return;
-        try{ await window.idbDel('state'); await window.idbDel('vault'); await window.idbDel('state_premigration'); await window.idbDel('syncmeta_v2'); }catch(e){}
-        try{ localStorage.removeItem(KEY); localStorage.removeItem('expense_tracker_syncmeta_v2'); }catch(e){}
+        try{ await window.idbDel('state'); await window.idbDel('vault'); await window.idbDel('state_premigration'); await window.idbDel('syncmeta_v2'); await window.idbDel('state_before_import'); }catch(e){}
+        try{ localStorage.removeItem(KEY); localStorage.removeItem('expense_tracker_syncmeta_v2'); localStorage.removeItem('state_before_import'); localStorage.removeItem(MARK); }catch(e){}
         location.reload();
       });
       o.querySelector('#vault-form').addEventListener('submit', async function(ev){
@@ -10755,10 +10779,35 @@ function showUpdateBanner(){
       setTimeout(function(){ try{ pass.focus(); }catch(e){} }, 50);
     });
   }
+  var MARK = 'expense_tracker_in_idb'; // set once data is known to live in IndexedDB
+  function blockScreen(title, text, button){
+    var o = document.createElement('div'); o.id = 'boot-block'; o.setAttribute('role', 'alertdialog');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100001;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--bg,#0B1918);color:var(--text,#F1F7F4);';
+    var h = document.createElement('h2'); h.textContent = title; var p = document.createElement('p'); p.textContent = text; p.style.maxWidth = '340px'; o.append(h, p);
+    if(button){ var b = document.createElement('button'); b.type = 'button'; b.textContent = button; b.style.cssText = 'padding:13px 28px;border:0;border-radius:12px;font-weight:700;cursor:pointer;background:#68D6B0;color:#08231C;'; b.onclick = function(){ location.reload(); }; o.appendChild(b); }
+    document.body.appendChild(o); return o;
+  }
+  // Only one tab may run the app: each tab saves its whole copy of the data, so two would overwrite each other.
+  if(navigator.locks && navigator.locks.request){
+    await new Promise(function(start){
+      var hold = function(){ return new Promise(function(){}); }; // held until this tab closes
+      navigator.locks.request('expense_tracker_active', {ifAvailable: true}, function(lock){
+        if(lock){ start(); return hold(); }
+        var o = blockScreen('Already open', 'Expense Tracker is open in another tab or window. Close that one and this screen will continue by itself.');
+        navigator.locks.request('expense_tracker_active', function(){ o.remove(); start(); return hold(); }).catch(function(){ start(); });
+      }).catch(function(){ start(); });
+    });
+  }
   try{
     try{ lsRaw = localStorage.getItem(KEY); }catch(e){}
     try{ idbRaw = await timeout(window.idbGet('state'), 5000); window.__idbOk = true; }
     catch(e){ console.warn('IndexedDB not available, using localStorage.', e); }
+    var inIdb = false; try{ inIdb = localStorage.getItem(MARK) === '1'; }catch(e){}
+    if(!window.__idbOk && inIdb){
+      blockScreen('Couldn’t open your data', 'Your saved data is safe, but this browser couldn’t open it just now. Close other apps or tabs and try again.', 'Try again');
+      return; // never start the app on missing or old data
+    }
+    if(window.__idbOk && idbRaw != null){ try{ localStorage.setItem(MARK, '1'); }catch(e){} }
     if(!window.__idbOk){
       raw = lsRaw;
     } else {
