@@ -488,9 +488,33 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
 
   /* ---- Activity tab ---- */
   .act-head{margin-bottom:6px;}
-  .act-seg{display:flex;gap:6px;margin-bottom:12px;}
-  .act-seg button{flex:1;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);font:inherit;font-size:12px;font-weight:600;padding:0 2px;cursor:pointer;}
-  .act-seg button.on{background:var(--green-light);border-color:var(--green);color:var(--green);}
+  .act-seg,.ae-view-seg{display:flex;gap:6px;margin-bottom:12px;}
+  .act-seg button,.ae-view-seg button{flex:1;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);font:inherit;font-size:12px;font-weight:600;padding:0 2px;cursor:pointer;}
+  .act-seg button.on,.ae-view-seg button.on{background:var(--green-light);border-color:var(--green);color:var(--green);}
+  /* first-use checklist */
+  .cl-card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:12px;}
+  .cl-top{display:flex;justify-content:space-between;align-items:flex-start;}
+  .cl-title{font-weight:700;font-size:15px;}
+  .cl-x{background:none;border:0;color:var(--text-muted);font-size:16px;cursor:pointer;padding:4px 8px;}
+  .cl-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--border);cursor:pointer;}
+  .cl-dot{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;}
+  .cl-row.done .cl-dot{background:var(--green);border-color:var(--green);color:#fff;}
+  .cl-row.done .cl-name{text-decoration:line-through;color:var(--text-muted);}
+  .cl-name{font-size:14px;font-weight:600;}
+  .cl-sub{font-size:12px;color:var(--text-muted);}
+  /* calendar */
+  .cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;}
+  .cal-nav{width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:18px;cursor:pointer;}
+  .cal-title{font-weight:700;font-size:15px;text-align:center;flex:1;}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;}
+  .cal-dow{font-size:11px;color:var(--text-muted);text-align:center;font-weight:600;padding:4px 0;}
+  .cal-cell{min-height:54px;border-radius:10px;border:1px solid var(--border);background:var(--surface);padding:5px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;cursor:pointer;font:inherit;color:var(--text);}
+  .cal-cell.empty{border-color:transparent;background:transparent;cursor:default;}
+  .cal-cell .d{font-size:11px;color:var(--text-muted);font-weight:600;}
+  .cal-cell .a{font-size:10px;font-weight:700;line-height:1.1;text-align:center;}
+  .cal-cell.today{border-color:var(--green);}
+  .cal-cell.sel{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);}
+  .cal-cell.future{opacity:.6;}
 
   /* ---- Spending tags ---- */
   .tag-card{background:var(--surface);border:1px solid var(--border);border-radius:15px;padding:13px;margin-bottom:10px;cursor:pointer;}
@@ -708,6 +732,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
     <h1 class="title">Expense Tracker</h1>
     <div id="backup-nudge" style="display:none;"></div>
     <div id="home-recap" style="display:none;"></div>
+    <div id="home-checklist"></div>
     <div class="hero">
       <div class="hero-label" style="display:flex;justify-content:space-between;align-items:center;">Total in hand <button type="button" class="eye-btn" id="home-lock-now-btn" onclick="lockApp(false)" aria-label="Lock the app now" title="Lock the app now" style="display:none;margin-left:auto;margin-right:10px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></button><button type="button" class="eye-btn" id="hide-bal-btn" onclick="toggleHideBalances()" aria-label="Hide balances" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="hero-total" id="home-total">₹0.00</div>
@@ -728,6 +753,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
     <div class="month-card proj-card" id="home-projection" style="display:none;margin-top:10px;cursor:pointer;" onclick="openBudgets('home')"></div>
     <div class="month-card" id="home-cashflow" style="display:none;margin-top:10px;cursor:pointer;" onclick="openCashForecast()"></div>
     <div id="trips-home" style="display:none;"></div>
+    <div id="goals-home" style="display:none;"></div>
     <div id="due-home"></div>
     <div class="qa-head"><span>Quick add</span><button type="button" class="qa-link" onclick="openQuickManage('home')">Manage</button></div>
     <div class="qa-row" id="quick-add-row"></div>
@@ -745,6 +771,8 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       <h1 class="title" style="margin:0 0 12px;">Activity</h1>
       <div class="act-seg"></div>
     </div>
+    <div class="ae-view-seg" id="ae-view-seg"><button type="button" id="ae-view-list" class="on" onclick="setAeView('list')">☰ List</button><button type="button" id="ae-view-cal" onclick="setAeView('calendar')">📅 Calendar</button></div>
+    <div id="ae-list-view">
     <div class="search-box">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input type="text" id="ae-search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -783,6 +811,8 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
     <div id="ae-select-all-row" style="display:none;align-items:center;justify-content:space-between;margin:0 0 8px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;"><input type="checkbox" id="ae-select-all-chk" class="ae-chk" onchange="toggleSelectAllShown(this.checked)"> <span id="ae-select-all-label">Select all shown</span></label><button type="button" class="qa-link" style="padding:2px 0;" onclick="toggleAeSelectMode()">Done</button></div>
     <div class="total-line" id="ae-summary-line">Showing 0 expenses • ₹0.00 total</div>
     <div id="all-expense-list"></div>
+    </div>
+    <div id="ae-calendar-view" style="display:none;"></div>
   </div>
 
   <!-- ADD EXPENSE -->
@@ -804,7 +834,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
     <div class="field">
       <label>Amount (₹)</label>
       <div class="amount-input-wrap">
-        <input type="number" id="in-amount" placeholder="0.00" inputmode="decimal" oninput="updateBudgetHint();updateSplitRemaining()">
+        <input type="number" id="in-amount" placeholder="0.00" inputmode="decimal" oninput="updateBudgetHint();updateSplitRemaining();refreshGoalHoldNote()">
         <button type="button" class="calc-btn" onclick="openCalculator('in-amount')" title="Calculator">🧮</button>
       </div>
       <div class="err" id="err-amount">Enter a valid amount greater than 0</div>
@@ -882,6 +912,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
           <button type="button" class="method-btn credit" id="btn-credit" onclick="selectMethod('Credit Card')">Credit Card</button>
         </div>
         <div class="helptext" id="charge-method-hint" style="display:none;margin-top:8px;"></div>
+        <div class="helptext" id="goal-hold-note" style="display:none;margin-top:8px;border-left:3px solid #FFB020;padding-left:10px;"></div>
       </div>
       <div class="field" id="field-bank-account" style="display:none;">
         <label>Which account?</label>
@@ -946,6 +977,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
           <div class="field">
             <label>Transferring from</label>
             <select id="in-transfer-from" onchange="onTransferAccountChange('from')"></select>
+            <div class="helptext" id="goal-hold-note-tr" style="display:none;margin-top:8px;border-left:3px solid #FFB020;padding-left:10px;"></div>
           </div>
           <div class="field">
             <label>Received in</label>
@@ -972,6 +1004,7 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
         <label>Which account?</label>
         <select id="in-wd-bank-account"></select>
         <button type="button" class="add-link-btn" id="add-bank-inline-btn-wd" style="display:none;margin-top:8px;" onclick="openAddBankAccount(true)">+ Add a bank account now</button>
+        <div class="helptext" id="goal-hold-note-wd" style="display:none;margin-top:8px;border-left:3px solid #FFB020;padding-left:10px;"></div>
       </div>
       <div class="field" id="field-wd-credit-card" style="display:none;">
         <label>Which card?</label>
@@ -1208,6 +1241,13 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
       </div>
       <div class="sl-chevron">›</div>
     </div>
+    <div class="settings-link-row" onclick="openGoals('settings')">
+      <div>
+        <div class="sl-title">Savings goals</div>
+        <div class="sl-sub" id="settings-goals-sub">Save towards something you want</div>
+      </div>
+      <div class="sl-chevron">›</div>
+    </div>
     <div class="settings-link-row" onclick="openBudgets('settings')">
       <div>
         <div class="sl-title">Budgets</div>
@@ -1428,6 +1468,16 @@ try{ var __c = JSON.parse(localStorage.getItem('expense_tracker_app_lock_v1') ||
   </div>
 
   <!-- BUDGETS -->
+  <div class="screen" id="screen-goals">
+    <div class="back-header">
+      <button class="back-btn" onclick="goalsBack()">←</button>
+      <h1 class="title" style="margin:0;">Savings goals</h1>
+    </div>
+    <div class="helptext">Set money aside for something you want, like a trip or a new phone. Goals only track what you've saved: they don't move money or change your account balances.</div>
+    <div id="goals-list"></div>
+    <button class="add-link-btn" onclick="openGoalForm()">+ New goal</button>
+  </div>
+
   <div class="screen" id="screen-budgets">
     <div class="back-header">
       <button class="back-btn" onclick="budgetsBack()">←</button>
@@ -1931,7 +1981,9 @@ const STATE_FIELDS = [
   listField('tags',         {counter: 'nextTagId'}),
   flagField('defaultTagsSeeded'),                         // starter tags are added once, so deleting one never brings it back
   mapField('lastTagByCategory'),
-  valueField('appDefaults', {normalize: raw => ({method: ['Cash', 'Bank', 'Credit Card'].includes(raw && raw.method) ? raw.method : 'Cash'})}), // {method}: what a new expense starts on
+  valueField('appDefaults', {normalize: raw => ({method: ['Cash', 'Bank', 'Credit Card'].includes(raw && raw.method) ? raw.method : 'Cash', chosen: !!(raw && raw.chosen)})}), // {method, chosen}: what a new expense starts on, and whether you picked it yourself
+  valueField('onboarding', {normalize: raw => ({dismissed: !!(raw && raw.dismissed)})}), // the first-use checklist on Home
+  listField('goals',        {counter: 'nextGoalId'}),         // savings goals: {id, name, target, targetDate, icon, entries: [{ts, amount, note}]}
   valueField('customCategoryConfig', {normalize: raw => normalizeCustomCatConfig(raw), after: () => applyCustomCategories()}), // your own categories: added / hidden / retired / renamed
   mapField('promotedSubcategories'),                      // per-category custom subcategories promoted from repeated free text: {category: [sub, ...]}
   mapField('promotionDismissed'),                         // per-category normalized text the user said "No" to: {category: [text, ...]}
@@ -2032,6 +2084,14 @@ function repairMoneyRecords(p){
       return true;
     });
   });
+  if(Array.isArray(p.goals)) p.goals = p.goals.filter(g => { // a goal needs a name-able target; its entries need readable amounts
+    const t = parseMoney(g.target); if(!Number.isFinite(t) || t <= 0){ rep.skipped++; return false; }
+    if(g.target !== t){ g.target = t; rep.repaired++; }
+    if(typeof g.name !== 'string' || !g.name.trim()){ g.name = 'Goal'; rep.repaired++; }
+    if(g.home != null && !(g.home === 'Cash' || /^Bank:\d+$/.test(String(g.home)))){ g.home = null; rep.repaired++; }
+    if(!Array.isArray(g.entries)) g.entries = [];
+    g.entries = g.entries.filter(en => { if(!en || typeof en !== 'object'){ rep.skipped++; return false; } const a = parseMoney(en.amount); if(!Number.isFinite(a)){ rep.skipped++; return false; } if(en.amount !== a){ en.amount = a; rep.repaired++; } if(!(typeof en.ts === 'number' && en.ts > 0)){ en.ts = parseDateTs(en.ts) || parseDateTs(en.date) || Date.now(); rep.repaired++; } if(en.link != null && !(typeof en.link === 'object' && ['income', 'expense', 'transfer', 'withdrawal'].includes(en.link.kind) && en.link.id != null)){ delete en.link; rep.repaired++; } return true; });
+    return true; });
   [['bankAccounts', 'amount', true], ['creditCards', 'limit', true], ['loans', 'amount', false], ['recurring', 'amount', false], ['quickAdds', 'amount', false]].forEach(([name, field, mustHave]) => {
     if(!Array.isArray(p[name])) return;
     p[name].forEach(r => { const v = r[field]; if(typeof v === 'string'){ const n = parseMoney(v); if(Number.isFinite(n)){ r[field] = n; rep.repaired++; } else if(mustHave){ r[field] = 0; rep.repaired++; } } });
@@ -2921,7 +2981,7 @@ function goto(tab){
   const nav = document.querySelector('.navitem[data-tab="' + escapeAttr(tab) + '"]');
   if(nav){
     nav.classList.add('active');
-  } else if(['bank-accounts','bank-account-form','credit-cards','credit-card-form','quick-manage','budgets','recurring','loans','loan-person','export','lifetime-stats','adjustment-history','others-subcategories'].includes(tab)){
+  } else if(['bank-accounts','bank-account-form','credit-cards','credit-card-form','quick-manage','budgets','goals','recurring','loans','loan-person','export','lifetime-stats','adjustment-history','others-subcategories'].includes(tab)){
     // Sub-pages reached from Settings: keep the Settings tab looking active.
     const settingsNav = document.querySelector('.navitem[data-tab="settings"]');
     if(settingsNav) settingsNav.classList.add('active');
@@ -2945,6 +3005,7 @@ function goto(tab){
   if(tab === 'transfers') renderTransfers();
   if(tab === 'quick-manage') renderQuickManage();
   if(tab === 'budgets') renderBudgets();
+  if(tab === 'goals') renderGoals();
   if(tab === 'recurring') renderRecurring();
   if(tab === 'loans') renderLoans();
   if(tab === 'export') renderExport();
@@ -3107,6 +3168,8 @@ function setAddMode(mode){
   updateBudgetHint();
   updateRepeatVisibility();
   updateExpenseTagField(true);
+
+  try{ refreshGoalHoldNote(); }catch(e){}
 }
 
 // What the current form is called: a bank transfer is recorded from the Income tab but is not income.
@@ -3148,6 +3211,8 @@ function onIncomeSourceChange(){
   if(isTransfer) populateTransferSelects();
   updateAddLabels();
   updateRepeatVisibility();
+
+  try{ refreshGoalHoldNote(); }catch(e){}
 }
 
 // ---- Bank transfers ----
@@ -3183,6 +3248,8 @@ function onTransferAccountChange(changed){
   if(from.value !== to.value) return;
   const other = liveBanks().find(a => String(a.id) !== (changed === 'from' ? from.value : to.value));
   if(other){ (changed === 'from' ? to : from).value = String(other.id); }
+
+  try{ refreshGoalHoldNote(); }catch(e){}
 }
 
 function selectIncomeMethod(m){
@@ -3520,6 +3587,8 @@ function selectMethod(m){
     field.style.display = 'none';
   }
   try{ paintChargeRule(chargeRule); }catch(e){}
+
+  try{ refreshGoalHoldNote(); }catch(e){}
 }
 
 function saveExpense(){
@@ -3654,6 +3723,7 @@ function saveExpense(){
   if(isChargeCategory(category)){ const problem = chargeMethodProblem(category, subCategory, record); if(problem){ alert(problem); return; } }
   if(pendingChargeLink && editingIndex === null) record.fromWithdrawal = pendingChargeLink; // interest logged from a cash advance stays linked to it
   const wasNewEntry = editingIndex === null;
+  const goalEats = goalEatsFor(record, editingIndex !== null ? expenses[editingIndex] : null); // before it is saved: would it dip into money set aside for goals?
   let repeatCfg = null;
   if(recurringOnlyMode || repeatOn){
     repeatCfg = readRepeatConfig(recurringOnlyMode ? 1 : 2, record.ts);
@@ -3712,6 +3782,7 @@ function saveExpense(){
   goto(addReturnTo);
   const parts = [];
   if(budgetMsg) parts.push(budgetMsg);
+  if(goalEats > 0.005) parts.push('⚠ Uses ' + moneyTidy(goalEats) + ' saved for goals');
   if(spike && (wasNewEntry || !prevForBudget || prevForBudget.amount !== record.amount)) parts.push(spikeText(record, spike)); // not again for an edit that did not touch the amount
   if(isSpouseExpense(record) && spouseRematchWouldChange()) parts.push('Spouse payments can now offset this — Settings › Re-match Spouse payments');
   if(quickToast) parts.push(quickToast[0] + ' — ' + quickToast[1]);
@@ -3994,7 +4065,7 @@ function saveIncomeInternal(amount){
   }
   if(recurringContext && wasNewIncome){ record.fromRecurring = recurringContext.id; record.dueTs = recurringContext.dueTs; }
   if(editingIndex !== null && editingType === 'income'){
-    if(incomes[editingIndex] && incomes[editingIndex].spSkip) record.spSkip = true; // still "not a repayment" after an edit
+    if(incomes[editingIndex] && incomes[editingIndex].spSkip) record.spSkip = true; if(incomes[editingIndex] && incomes[editingIndex].id != null) record.id = incomes[editingIndex].id; // still "not a repayment" after an edit
     incomes[editingIndex] = record;
   } else {
     incomes.unshift(record);
@@ -4730,6 +4801,387 @@ function openCategoryManager(kind){
     return `<div class="list-row" style="${hidden.has(cat) ? 'opacity:.6;' : ''}" data-cat="${escapeAttr(cat)}" onclick="openCategoryDetailModal(this.dataset.cat)"><div class="info"><div class="name">${escapeHtml(categoryDisplayName(cat))}${hidden.has(cat) ? ' <span class="tag-small">· Hidden</span>' : ''}${custom.has(cat) ? ' <span class="tag-small">· Yours</span>' : ''}</div><div class="sub">${n} sub-categor${n === 1 ? 'y' : 'ies'}</div></div><div class="sl-chevron">›</div></div>`; }).join('');
   openModal('Categories & Subcategories', 'Add, rename, hide or merge', `${catMgrTabs('expense')}<div style="display:flex;gap:8px;margin-bottom:12px;"><button type="button" class="save-btn" style="flex:1;margin-top:0;" onclick="openAddCategoryModal()">＋ New category</button><button type="button" class="save-btn" style="flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openMergeCategoryModal()">⇄ Merge two</button></div><div class="helptext" style="margin:0 0 8px;">Hidden categories stay in your reports but are left out of the pickers for new entries.</div><div style="max-height:50vh;overflow-y:auto;">${rows}</div>`);
 }
+// ===================== First-use checklist (Home) =====================
+function isSeedBank(a){ return (a.id === 1 && a.bankName === 'SBI' && a.amount === 25000) || (a.id === 2 && a.bankName === 'Union Bank' && a.amount === 15000); } // the two example accounts a new install starts with
+function realExpenseCount(){ return expenses.filter(e => !e.sample).length; }
+function onboardingSteps(){
+  const lockOn = !!(appLockConfig && appLockConfig.enabled && appLockConfig.pinHash);
+  return [
+    {key: 'bank', title: 'Add your bank account', hint: 'Replace or edit the two example accounts', done: bankAccounts.some(a => !a.closed && !isSeedBank(a)), go: 'openBankAccounts()'},
+    {key: 'defaults', title: 'Pick your defaults', hint: 'How you usually pay, and your main bank and card', done: !!(appDefaults && (appDefaults.chosen || appDefaults.method !== 'Cash')), go: 'openDefaultMethod()'},
+    {key: 'budget', title: 'Set a budget', hint: 'A monthly limit for a category you watch', done: Object.keys(budgets || {}).some(k => Number(budgets[k]) > 0), go: "openBudgets('home')"},
+    {key: 'lock', title: 'Turn on app lock', hint: 'A 4-digit PIN keeps your money private', done: lockOn, go: 'openAppLockSettings()'}
+  ];
+}
+var checklistShown = false;
+function renderChecklist(){
+  const el = document.getElementById('home-checklist'); if(!el) return;
+  let ob = null; try{ ob = onboarding; }catch(e){}
+  if(!ob || ob.dismissed || realExpenseCount() >= 30){ el.innerHTML = ''; return; } // only for people just getting started
+  const steps = onboardingSteps(), n = steps.filter(s => s.done).length;
+  if(n === steps.length){
+    onboarding = {dismissed: true}; persist(); el.innerHTML = '';
+    if(checklistShown){ checklistShown = false; showToast('You’re all set', 'Setup complete. Nice work.'); }
+    return;
+  }
+  checklistShown = true;
+  el.innerHTML = `<div class="cl-card"><div class="cl-top"><div><div class="cl-title">Get set up</div><div class="tag-card-meta">${n} of ${steps.length} done</div></div><button type="button" class="cl-x" aria-label="Hide the setup checklist" onclick="dismissChecklist()">✕</button></div>
+    <div class="tag-bar" style="margin:8px 0 4px;"><i style="width:${n / steps.length * 100}%;background:var(--green)"></i></div>
+    ${steps.map(s => `<div class="cl-row ${s.done ? 'done' : ''}" role="button" tabindex="0" onclick="${s.go}"><div class="cl-dot">${s.done ? '✓' : ''}</div><div><div class="cl-name">${escapeHtml(s.title)}</div><div class="cl-sub">${escapeHtml(s.hint)}</div></div></div>`).join('')}</div>`;
+}
+function dismissChecklist(){
+  onboarding = {dismissed: true}; persist(); checklistShown = false; renderChecklist();
+  showToast('Setup checklist hidden', '', () => { onboarding = {dismissed: false}; persist(); renderChecklist(); hideToast(); });
+}
+
+// ===================== Calendar view (Activity > Expenses) =====================
+function moneyTidy(n){ n = Number(n) || 0; const whole = Math.abs(n - Math.round(n)) < 0.005; return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2}); } // ₹5,000 or ₹15,000.50
+var aeView = 'list', calYear = new Date().getFullYear(), calMonth = new Date().getMonth(), calSel = null; // calSel: 'YYYY-MM-DD'
+function paintAeView(){
+  const cal = aeView === 'calendar', l = document.getElementById('ae-list-view'), c = document.getElementById('ae-calendar-view'), b1 = document.getElementById('ae-view-list'), b2 = document.getElementById('ae-view-cal');
+  if(l) l.style.display = cal ? 'none' : ''; if(c) c.style.display = cal ? '' : 'none';
+  if(b1) b1.classList.toggle('on', !cal); if(b2) b2.classList.toggle('on', cal);
+}
+function setAeView(v){ aeView = v === 'calendar' ? 'calendar' : 'list'; paintAeView(); renderAllExpenses(); }
+function calKey(y, m, d){ return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function calAmt(n){
+  if(n >= 100000) return '₹' + (n / 100000).toFixed(n >= 1000000 ? 0 : 1).replace(/\.0$/, '') + 'L';
+  if(n >= 1000) return '₹' + (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k';
+  return '₹' + Math.round(n);
+}
+function calMonthData(y, m){ // one pass over your entries: what you spent each day (same rules as Summary), and which days have any entries
+  const start = new Date(y, m, 1).getTime(), end = new Date(y, m + 1, 1).getTime() - 1, days = new Date(y, m + 1, 0).getDate();
+  const tot = Array(days + 1).fill(0), cnt = Array(days + 1).fill(0), inc = Array(days + 1).fill(0);
+  expenses.forEach(e => { if(e.ts >= start && e.ts <= end){ const d = new Date(e.ts).getDate(); cnt[d]++; if(e.category !== 'Credit Card Bill Payment') tot[d] += e.amount; } });
+  refunds.forEach(r => { if(r.ts >= start && r.ts <= end){ const d = new Date(r.ts).getDate(); cnt[d]++; tot[d] -= Number(r.amount) || 0; } });
+  incomes.forEach(i => { if(i.ts >= start && i.ts <= end) inc[new Date(i.ts).getDate()] += Number(i.amount) || 0; });
+  return {days, first: new Date(y, m, 1).getDay(), tot: tot.map(x => Math.max(0, spRound(x))), cnt, inc};
+}
+function renderCalendarView(){
+  const host = document.getElementById('ae-calendar-view'); if(!host) return;
+  const y = calYear, m = calMonth, data = calMonthData(y, m), now = new Date(), todayKey = calKey(now.getFullYear(), now.getMonth(), now.getDate());
+  if(!calSel || calSel.slice(0, 7) !== y + '-' + String(m + 1).padStart(2, '0')) calSel = (y === now.getFullYear() && m === now.getMonth()) ? todayKey : null;
+  const max = Math.max(0, ...data.tot), total = spRound(data.tot.reduce((s, x) => s + x, 0)), spendDays = data.tot.filter(x => x > 0).length;
+  let busy = 0; data.tot.forEach((x, d) => { if(x > data.tot[busy]) busy = d; });
+  const cells = [];
+  for(let i = 0; i < data.first; i++) cells.push('<div class="cal-cell empty"></div>');
+  for(let d = 1; d <= data.days; d++){
+    const key = calKey(y, m, d), amt = data.tot[d], a = max > 0 ? amt / max : 0, shade = amt > 0 ? `background:rgba(255,176,32,${(0.12 + 0.4 * a).toFixed(2)});` : '';
+    const future = new Date(y, m, d).getTime() > now.getTime() && key !== todayKey;
+    cells.push(`<button type="button" class="cal-cell${key === todayKey ? ' today' : ''}${key === calSel ? ' sel' : ''}${future ? ' future' : ''}" style="${shade}" data-key="${key}" aria-label="${escapeAttr(new Date(y, m, d).toLocaleDateString('en-IN', {day: 'numeric', month: 'long'}) + (amt > 0 ? ', spent ' + moneyTidy(amt) : data.cnt[d] ? ', entries only' : ', nothing logged'))}" onclick="selectCalDay('${key}')"><span class="d">${d}${data.inc[d] > 0 ? '<span style="color:var(--green);font-size:8px;"> ●</span>' : ''}</span><span class="a">${amt > 0 ? calAmt(amt) : (data.cnt[d] ? '·' : '')}</span></button>`);
+  }
+  const dow = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<div class="cal-dow">${x}</div>`).join('');
+  host.innerHTML = `<div class="cal-head"><button type="button" class="cal-nav" aria-label="Previous month" onclick="calShift(-1)">‹</button><div class="cal-title">${escapeHtml(new Date(y, m, 1).toLocaleString('en-IN', {month: 'long', year: 'numeric'}))}</div><button type="button" class="cal-nav" aria-label="Next month" onclick="calShift(1)">›</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;"><div class="tag-card-meta">${total > 0 ? `Spent <b>${moneyTidy(total)}</b> over ${spendDays} day${spendDays === 1 ? '' : 's'}${busy ? ' · busiest ' + busy + ' ' + new Date(y, m, 1).toLocaleString('en-IN', {month: 'short'}) + ' (' + moneyTidy(data.tot[busy]) + ')' : ''}` : 'Nothing spent this month'}</div><button type="button" class="qa-link" onclick="calToday()">Today</button></div>
+    <div class="cal-grid">${dow}${cells.join('')}</div>
+    <div class="helptext" style="margin:8px 0 0;">Darker days are heavier spending. A green dot means income that day. Credit card bill payments, withdrawals and transfers aren’t counted as spending.</div>
+    <div id="cal-day">${calSel ? calDayHtml(calSel, data) : ''}</div>`;
+}
+function calDayHtml(key, data){
+  const [y, m, d] = key.split('-').map(Number), a = new Date(y, m - 1, d).getTime(), z = new Date(y, m - 1, d + 1).getTime() - 1;
+  const rows = [], items = expenses.map((e, i) => [e, i]).filter(([e]) => e.ts >= a && e.ts <= z).sort((p, q) => q[0].ts - p[0].ts);
+  const rf = refunds.filter(r => r.ts >= a && r.ts <= z), spent = data && data.tot[d] != null ? data.tot[d] : 0, inc = data && data.inc[d] ? data.inc[d] : 0;
+  const wd = withdrawals.filter(w => w.ts >= a && w.ts <= z).reduce((s, w) => s + (Number(w.amount) || 0), 0);
+  const extra = [inc > 0 ? 'Income ' + moneyTidy(inc) : '', wd > 0 ? 'Withdrawals ' + moneyTidy(wd) : ''].filter(Boolean).join(' · ');
+  return `<div class="qa-head" style="margin-top:16px;"><span>${escapeHtml(new Date(y, m - 1, d).toLocaleDateString('en-IN', {weekday: 'long', day: 'numeric', month: 'long'}))}</span><span>${spent > 0 ? moneyTidy(spent) : ''}</span></div>
+    ${extra ? `<div class="tag-card-meta" style="margin:0 0 8px;">${escapeHtml(extra)}</div>` : ''}
+    ${items.length || rf.length ? items.map(([e, i]) => expenseRowHtml(e, i)).join('') + rf.map(r => refundActivityRowHtml(r)).join('') : '<div class="empty-state" style="padding:18px 0;">Nothing logged this day.</div>'}
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="qa-link" onclick="calAddOnDay('${key}')">+ Add expense on this day</button>${items.length ? `<button type="button" class="qa-link" onclick="calShowInList('${key}')">Show in the list</button>` : ''}</div>`;
+}
+function selectCalDay(key){ calSel = key; renderCalendarView(); } // a tap always shows that day
+function calShift(delta){ const d = new Date(calYear, calMonth + delta, 1); calYear = d.getFullYear(); calMonth = d.getMonth(); calSel = null; renderCalendarView(); }
+function calToday(){ const n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth(); calSel = null; renderCalendarView(); }
+function calAddOnDay(key){ openAddExpense(); document.getElementById('in-date').value = key; try{ updateTagTripHint(); }catch(e){} }
+function calShowInList(key){ aeView = 'list'; document.getElementById('ae-range-from').value = key; document.getElementById('ae-range-to').value = key; setAllExpensesRange('custom'); paintAeView(); renderAllExpenses(); }
+
+// ===================== Savings goals =====================
+// A goal only TRACKS money you set aside. It never creates, changes or counts anything in Summary, Activity, the calendar or your balances.
+// It can say where the money is kept (cash or a bank account), and each deposit or withdrawal can point at an entry you already logged.
+const GOAL_ICONS = ['🎯', '✈️', '🏠', '🚗', '📱', '🎓', '💍', '🏥', '🛡️', '🎁', '🏖️', '💻'];
+var goalsFrom = 'settings', pendingGoalId = null, pendingGoalSign = 1, pendingGoalLink = null, goalPicker = {kind: 'income', q: '', onlyHome: false};
+function goalSaved(g){ return spRound((g.entries || []).reduce((s, e) => s + (Number(e.amount) || 0), 0)); }
+function goalReached(g){ return Number(g.target) > 0 && goalSaved(g) >= Number(g.target) - 0.005; }
+function goalDateTs(g){ if(!g.targetDate) return 0; const [y, m, d] = String(g.targetDate).split('-').map(Number); return y ? new Date(y, (m || 1) - 1, d || 1, 23, 59, 59).getTime() : 0; }
+function goalPlanText(g){ // what to put aside each month to make the date
+  if(goalReached(g)) return '🎉 Goal reached';
+  const left = spRound(g.target - goalSaved(g)), t = goalDateTs(g), when = t ? new Date(t).toLocaleString('en-IN', {month: 'short', year: 'numeric'}) : '';
+  if(!t) return moneyTidy(left) + ' to go';
+  if(t < Date.now()) return moneyTidy(left) + ' to go · the date (' + when + ') has passed';
+  const months = Math.max(1, Math.ceil((t - Date.now()) / (30.4375 * 86400000)));
+  return moneyTidy(left) + ' to go · by ' + when + ': ' + moneyTidy(Math.ceil(left / months)) + ' a month';
+}
+// ---- where the money is kept: 'Cash', 'Bank:<id>' or '' (not decided) ----
+function goalHomeKey(g){ const h = g.home; return (h === 'Cash' || (typeof h === 'string' && /^Bank:\d+$/.test(h))) ? h : ''; }
+function goalHomeLabel(key){
+  if(!key) return ''; if(key === 'Cash') return 'Cash';
+  const a = bankAccounts.find(x => 'Bank:' + x.id === key); return a ? a.bankName + (a.closed ? ' (closed)' : '') : 'a removed account';
+}
+function goalBalanceOf(key){ if(key === 'Cash') return cashRemaining(); const a = bankAccounts.find(x => 'Bank:' + x.id === key); return a ? bankAccountRemaining(a.id) : null; }
+function goalHeldIn(key){ // all goal money listed in this account / cash, and which goals it belongs to
+  const parts = goals.filter(g => goalHomeKey(g) === key).map(g => ({g, amount: goalSaved(g)})).filter(p => p.amount > 0.005);
+  return {total: spRound(parts.reduce((s, p) => s + p.amount, 0)), parts};
+}
+// ---- linking an entry you already logged (income, expense, transfer or withdrawal) ----
+function goalLinkList(kind){ return kind === 'income' ? incomes : kind === 'expense' ? expenses : kind === 'transfer' ? transfers : kind === 'withdrawal' ? withdrawals : []; }
+function goalRecId(kind, rec){ // a stable id for the entry, given once and kept through edits, backups and sync
+  if(rec.id == null){ if(kind === 'expense') ensureExpenseId(rec); else assignRecordIds(goalLinkList(kind), 'id'); }
+  return rec.id;
+}
+function goalUsedOn(kind, id, exceptGoalId, exceptIdx){ // how much of this entry goals have already counted
+  if(id == null) return 0; let s = 0;
+  goals.forEach(g => (g.entries || []).forEach((e, i) => { if(e.link && e.link.kind === kind && String(e.link.id) === String(id) && !(g.id === exceptGoalId && i === exceptIdx)) s += Math.abs(Number(e.amount) || 0); }));
+  return spRound(s);
+}
+function goalFindRec(link){ return goalLinkList(link.kind).find(r => r && r.id != null && String(r.id) === String(link.id)) || null; }
+function goalLinkStatus(entry){ // none | ok | trash (in Recently deleted) | deleted | changed (the entry became smaller than what was counted)
+  if(!entry.link) return {state: 'none'};
+  const rec = goalFindRec(entry.link);
+  if(!rec) return {state: (trash || []).some(t => t && t.kind === entry.link.kind && t.record && String(t.record.id) === String(entry.link.id)) ? 'trash' : 'deleted'};
+  if((Number(rec.amount) || 0) + 0.005 < goalUsedOn(entry.link.kind, entry.link.id)) return {state: 'changed', rec};
+  return {state: 'ok', rec};
+}
+function goalIssueCount(g){ return (g.entries || []).filter(e => e.link && goalLinkStatus(e).state !== 'ok').length; }
+function goalRecLabel(kind, r){
+  if(kind === 'expense') return (r.note && String(r.note).trim()) || categoryDisplayName(r.category);
+  if(kind === 'income') return (r.source || 'Income') + (r.note ? ' · ' + r.note : '');
+  if(kind === 'transfer') return (r.fromLabel || 'Account') + ' → ' + (r.toLabel || 'Account');
+  return 'Withdrawal' + (r.toMethod === 'Bank' ? ' → ' + (r.toAccountLabel || 'bank') : ' to cash');
+}
+function goalRecSub(kind, r){
+  if(kind === 'expense') return (r.method === 'Bank' ? (r.accountLabel || 'Bank') : r.method === 'Credit Card' ? (r.cardLabel || 'Card') : 'Cash') + ' · ' + categoryDisplayName(r.category);
+  if(kind === 'income') return r.method === 'Bank' ? (r.accountLabel || 'Bank') : 'Cash';
+  if(kind === 'transfer') return r.note || '';
+  return 'From ' + (r.method === 'Credit Card' ? (r.cardLabel || 'card') : (r.accountLabel || 'bank'));
+}
+function goalRecTouchesHome(kind, r, home){ // does this entry involve the goal's account (or cash)?
+  if(!home) return true; const cash = home === 'Cash', bid = cash ? null : Number(home.slice(5));
+  if(kind === 'expense' || kind === 'income') return cash ? r.method === 'Cash' : (r.method === 'Bank' && r.accountId === bid);
+  if(kind === 'transfer') return !cash && (r.fromId === bid || r.toId === bid);
+  return cash ? r.toMethod !== 'Bank' : ((r.method === 'Bank' && r.accountId === bid) || (r.toMethod === 'Bank' && r.toAccountId === bid));
+}
+// ---- the reminder when you spend from an account that holds goal money ----
+function goalHoldInfoFor(key, amount, prev){
+  const held = goalHeldIn(key); if(held.total <= 0.005) return null;
+  const bal = goalBalanceOf(key), available = bal == null ? null : Math.max(0, spRound(bal + (prev || 0) - held.total));
+  return {held, bal, available, eats: (amount > 0 && available != null) ? Math.max(0, spRound(amount - available)) : 0};
+}
+function goalHoldNoteText(key, amount, prev){
+  const info = goalHoldInfoFor(key, amount, prev); if(!info) return '';
+  const where = key === 'Cash' ? 'your cash' : goalHomeLabel(key), parts = info.held.parts.map(p => escapeHtml(p.g.name) + ' ' + moneyTidy(p.amount)).join(' · ');
+  let t = `💰 <b>${moneyTidy(info.held.total)}</b> in ${escapeHtml(where)} is saved for goals (${parts}). Try not to use that amount.`;
+  if(info.bal != null && info.held.total > info.bal + 0.005) t += ` Your goals say more is kept here than it holds (${moneyTidy(info.bal)}).`;
+  else if(info.eats > 0.005) t += ` <b>This would use ${moneyTidy(info.eats)} of it.</b>`;
+  return t;
+}
+function goalPrevAmountFor(rec, key){ // an entry you are editing already counts against the balance
+  const k = rec.method === 'Cash' ? 'Cash' : (rec.method === 'Bank' && rec.accountId != null ? 'Bank:' + rec.accountId : (rec.fromId != null ? 'Bank:' + rec.fromId : ''));
+  return k === key ? (Number(rec.amount) || 0) : 0;
+}
+function goalEatsFor(rec, prev){ // how much of a cash / bank expense dips into goal money (0 if none)
+  if(!goals.length) return 0;
+  const key = rec.method === 'Cash' ? 'Cash' : (rec.method === 'Bank' && rec.accountId != null ? 'Bank:' + rec.accountId : ''); if(!key) return 0;
+  const info = goalHoldInfoFor(key, Number(rec.amount) || 0, prev ? goalPrevAmountFor(prev, key) : 0); return info ? info.eats : 0;
+}
+function goalKeyFromForm(){ // which account or cash the form on screen is about to take money from
+  const $ = id => document.getElementById(id);
+  if(addMode === 'expense' && !splitModeOn){
+    if(selectedMethod === 'Cash') return {host: 'goal-hold-note', key: 'Cash'};
+    if(selectedMethod === 'Bank'){ const v = $('in-bank-account') && $('in-bank-account').value; if(v) return {host: 'goal-hold-note', key: 'Bank:' + v}; }
+  }
+  if(addMode === 'withdrawal' && selectedWithdrawalMethod === 'Bank'){ const v = $('in-wd-bank-account') && $('in-wd-bank-account').value; if(v) return {host: 'goal-hold-note-wd', key: 'Bank:' + v}; }
+  if(addMode === 'income' && $('in-income-source') && $('in-income-source').value === 'Bank Transfer'){ const v = $('in-transfer-from') && $('in-transfer-from').value; if(v) return {host: 'goal-hold-note-tr', key: 'Bank:' + v}; }
+  return null;
+}
+function refreshGoalHoldNote(){
+  try{
+    ['goal-hold-note', 'goal-hold-note-wd', 'goal-hold-note-tr'].forEach(id => { const h = document.getElementById(id); if(h){ h.style.display = 'none'; h.innerHTML = ''; } });
+    if(!goals.length) return;
+    const t = goalKeyFromForm(); if(!t) return;
+    const amount = parseFloat((document.getElementById('in-amount') || {}).value) || 0; let prev = 0;
+    if(editingIndex !== null){ const old = editingType === 'expense' ? expenses[editingIndex] : editingType === 'withdrawal' ? withdrawals[editingIndex] : editingType === 'transfer' ? transfers[editingIndex] : null; if(old) prev = goalPrevAmountFor(old, t.key); }
+    const html = goalHoldNoteText(t.key, amount, prev), h = document.getElementById(t.host);
+    if(h && html){ h.innerHTML = html; h.style.display = 'block'; }
+  }catch(e){ /* never let a reminder break the form */ }
+}
+document.addEventListener('input', ev => { if(ev.target && ev.target.id === 'in-amount') refreshGoalHoldNote(); });
+document.addEventListener('change', ev => { if(ev.target && ['in-bank-account', 'in-wd-bank-account', 'in-transfer-from'].includes(ev.target.id)) refreshGoalHoldNote(); });
+// ---- cards and lists ----
+function goalCardHtml(g, onclick){
+  const saved = goalSaved(g), p = g.target > 0 ? saved / g.target : 0, done = goalReached(g), home = goalHomeKey(g), issues = goalIssueCount(g);
+  return `<div class="tag-card" style="cursor:pointer;" onclick="${onclick}"><div class="tag-card-top"><div><div class="tag-card-name">${escapeHtml((g.icon || '🎯') + ' ' + g.name)}</div></div><span class="tag-small" style="color:${done ? 'var(--green)' : 'var(--text-muted)'};font-weight:700;">${Math.min(999, Math.round(p * 100))}%</span></div>
+    <div class="tag-card-meta" style="margin-top:4px;">${moneyTidy(saved)} of ${moneyTidy(g.target)}${home ? ' · 🏦 ' + escapeHtml(goalHomeLabel(home)) : ''}</div>
+    <div class="tag-bar"><i style="width:${Math.max(0, Math.min(100, p * 100))}%;background:${done ? 'var(--green)' : 'var(--blue)'}"></i></div>
+    <div class="tag-small" style="margin-top:6px;color:${done ? 'var(--green)' : 'var(--text-muted)'};">${escapeHtml(goalPlanText(g))}</div>
+    ${issues ? `<div class="tag-small" style="margin-top:4px;color:#FFB020;">⚠ ${issues} linked ${issues === 1 ? 'entry needs' : 'entries need'} a look</div>` : ''}</div>`;
+}
+function goalsSorted(list){ return list.slice().sort((a, b) => (goalDateTs(a) || 9e15) - (goalDateTs(b) || 9e15) || (goalSaved(b) / b.target) - (goalSaved(a) / a.target)); }
+function openGoals(from){ goalsFrom = from || 'settings'; goto('goals'); }
+function goalsBack(){ goto(goalsFrom); }
+function renderGoals(){
+  const host = document.getElementById('goals-list'); if(!host) return;
+  if(!goals.length){ host.innerHTML = '<div class="empty-state">No goals yet.<br>Tap “+ New goal” to start with something you want, like a trip or a new phone.</div>'; return; }
+  const act = goalsSorted(goals.filter(g => !goalReached(g))), done = goalsSorted(goals.filter(g => goalReached(g)));
+  host.innerHTML = act.map(g => goalCardHtml(g, `openGoalDetail(${g.id})`)).join('') + (done.length ? `<div class="qa-head" style="margin-top:14px;"><span>Reached 🎉</span></div>` + done.map(g => goalCardHtml(g, `openGoalDetail(${g.id})`)).join('') : '');
+}
+function renderGoalsHome(){
+  const el = document.getElementById('goals-home'); if(!el) return;
+  const act = goalsSorted(goals.filter(g => !goalReached(g))).slice(0, 2);
+  if(!act.length){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.style.display = ''; el.innerHTML = `<div class="qa-head"><span>Savings goals</span><button type="button" class="qa-link" onclick="openGoals('home')">See all</button></div>` + act.map(g => goalCardHtml(g, `openGoalDetail(${g.id})`)).join('');
+}
+function goalById(id){ return goals.find(g => g.id === Number(id)); }
+// ---- create / edit a goal ----
+function openGoalForm(id){
+  const g = id != null ? goalById(id) : null; pendingGoalId = g ? g.id : null;
+  const cur = g ? goalHomeKey(g) : '', known = new Set(['', 'Cash', ...orderedBanks().map(a => 'Bank:' + a.id)]);
+  const homeOpts = `<option value="">Not decided yet</option><option value="Cash"${cur === 'Cash' ? ' selected' : ''}>Cash</option>` + orderedBanks().map(a => `<option value="Bank:${a.id}"${cur === 'Bank:' + a.id ? ' selected' : ''}>${escapeHtml(a.bankName)}${defTag('bank', a.id)}</option>`).join('') + (cur && !known.has(cur) ? `<option value="${escapeAttr(cur)}" selected>${escapeHtml(goalHomeLabel(cur))}</option>` : '');
+  openModal(g ? 'Edit goal' : 'New goal', g ? g.name : 'Save towards something you want', `
+    <div class="field"><label for="gf-name">What are you saving for?</label><input type="text" id="gf-name" maxlength="40" placeholder="e.g. Goa trip" value="${g ? escapeAttr(g.name) : ''}"></div>
+    <div class="field"><label for="gf-target">Target amount (₹)</label><input type="number" id="gf-target" min="1" step="0.01" inputmode="decimal" placeholder="e.g. 40000" value="${g ? escapeAttr(g.target) : ''}"></div>
+    <div class="field"><label for="gf-date">Target date (optional)</label><input type="date" id="gf-date" value="${g && g.targetDate ? escapeAttr(g.targetDate) : ''}"></div>
+    <div class="field"><label for="gf-home">Where will this money be kept?</label><select id="gf-home">${homeOpts}</select><div class="helptext" style="margin:6px 0 0;">Later, when you spend from that account or cash, the app reminds you that part of it is saved for goals.</div></div>
+    ${g ? '' : `<div class="field"><label for="gf-start">Already saved (optional)</label><input type="number" id="gf-start" min="0" step="0.01" inputmode="decimal" placeholder="0"></div>`}
+    <div class="field"><label for="gf-icon">Icon</label><select id="gf-icon">${GOAL_ICONS.map(i => `<option value="${escapeAttr(i)}"${g && g.icon === i ? ' selected' : ''}>${i}</option>`).join('')}</select></div>
+    <div class="err" id="gf-err"></div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="saveGoalForm()">${g ? 'Save changes' : 'Create goal'}</button>
+    ${g ? `<button type="button" class="add-link-btn" style="margin-top:8px;color:var(--danger);" onclick="deleteGoal(${g.id})">Delete this goal</button>` : ''}
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="${g ? `openGoalDetail(${g.id})` : 'closeModal()'}">Cancel</button>`);
+}
+function saveGoalForm(){
+  const err = document.getElementById('gf-err'), fail = m => { err.textContent = m; err.style.display = 'block'; };
+  const name = document.getElementById('gf-name').value.trim().replace(/\s+/g, ' '), target = parseFloat(document.getElementById('gf-target').value), date = document.getElementById('gf-date').value || null, home = document.getElementById('gf-home').value || null;
+  if(!name) return fail('Give your goal a name.');
+  if(!(target > 0)) return fail('Enter a target amount greater than zero.');
+  const g = pendingGoalId != null ? goalById(pendingGoalId) : null, icon = document.getElementById('gf-icon').value || '🎯';
+  if(g){ g.name = name; g.target = target; g.targetDate = date; g.icon = icon; g.home = home; }
+  else {
+    const start = parseFloat((document.getElementById('gf-start') || {}).value) || 0;
+    goals.push({id: nextGoalId++, name, target, targetDate: date, icon, home, createdAt: Date.now(), entries: start > 0 ? [{ts: Date.now(), amount: start, note: 'Already saved'}] : []});
+  }
+  persist(); renderGoals(); renderGoalsHome(); try{ renderSettingsSummary(); }catch(e){}
+  if(g) openGoalDetail(g.id); else { closeModal(); showToast('Goal created', icon + ' ' + name); }
+}
+// ---- a goal's page ----
+function openGoalDetail(id){
+  const g = goalById(id); if(!g){ closeModal(); return; }
+  pendingGoalLink = null;
+  const home = goalHomeKey(g), hist = (g.entries || []).map((e, i) => [e, i]).sort((a, b) => b[0].ts - a[0].ts);
+  let linked = 0, unlinked = 0; (g.entries || []).forEach(e => { if(e.link) linked += Number(e.amount) || 0; else unlinked += Number(e.amount) || 0; });
+  const held = home ? goalHeldIn(home) : null, bal = home ? goalBalanceOf(home) : null;
+  const warn = (home && bal != null && held.total > bal + 0.005) ? `<div class="helptext" style="margin:0 0 10px;color:#FFB020;">⚠ Your goals say ${moneyTidy(held.total)} is kept in ${escapeHtml(goalHomeLabel(home))}, but it holds only ${moneyTidy(bal)}.</div>` : '';
+  const msg = {deleted: 'This entry was deleted.', trash: 'This entry is in Recently deleted. Restore it and the link comes back.', changed: 'This entry is now smaller than the amount counted here.'};
+  openModal((g.icon || '🎯') + ' ' + g.name, goalPlanText(g), `
+    ${goalCardHtml(g, 'void 0')}
+    ${warn}
+    ${(g.entries || []).length ? `<div class="tag-card-meta" style="margin:8px 0 0;">Linked to your entries: <b>${moneyTidy(linked)}</b> · Not linked: <b>${moneyTidy(unlinked)}</b></div>` : ''}
+    <div style="display:flex;gap:8px;margin:12px 0;"><button type="button" class="save-btn" style="flex:1;margin-top:0;" onclick="openGoalMoney(${g.id}, 1)">Add money</button><button type="button" class="save-btn" style="flex:1;margin-top:0;background:var(--surface);color:var(--text);border:1px solid var(--border);" onclick="openGoalMoney(${g.id}, -1)">Take out</button></div>
+    <button type="button" class="add-link-btn" style="margin:0 0 10px;" onclick="openGoalForm(${g.id})">Edit goal</button>
+    ${hist.length ? `<div class="qa-head"><span>History</span></div>` + hist.map(([e, i]) => { const st = goalLinkStatus(e);
+      return `<div class="list-row" style="align-items:flex-start;"><div class="info"><div class="name" style="color:${e.amount >= 0 ? 'var(--green)' : '#FF8A7A'};">${e.amount >= 0 ? '+' : '−'}${moneyTidy(Math.abs(e.amount))}</div><div class="sub">${formatDate(e.ts)}${e.note ? ' • ' + escapeHtml(e.note) : ''}</div>
+        ${e.link ? `<div class="sub" style="margin-top:3px;">🔗 ${escapeHtml(e.link.label || e.link.kind)}</div>` : ''}
+        ${e.link && st.state !== 'ok' ? `<div class="sub" style="margin-top:3px;color:#FFB020;">⚠ ${msg[st.state]} <button type="button" class="qa-link" onclick="goalUnlinkEntry(${g.id}, ${i})">Unlink</button></div>` : ''}</div><button type="button" class="edit" aria-label="Remove this entry" onclick="deleteGoalEntry(${g.id}, ${i})">×</button></div>`; }).join('') : '<div class="helptext">Nothing added yet. Tap “Add money” when you set some aside.</div>'}`);
+}
+function goalUnlinkEntry(id, idx){ const g = goalById(id); if(!g || !g.entries[idx]) return; delete g.entries[idx].link; persist(); renderGoals(); renderGoalsHome(); openGoalDetail(id); }
+// ---- add money / take out (optionally linked) ----
+function goalDraftCapture(){ const v = id => (document.getElementById(id) || {}).value; return {amt: v('gm-amt'), date: v('gm-date'), note: v('gm-note')}; }
+function goalLinkChipHtml(){
+  if(!pendingGoalLink) return `<button type="button" class="add-link-btn" style="margin:0;" onclick="openGoalLinkPicker()">🔗 Choose an entry…</button>`;
+  return `<div class="list-row" style="margin:0;"><div class="info"><div class="name">🔗 ${escapeHtml(pendingGoalLink.label)}</div><div class="sub">${formatDate(pendingGoalLink.ts)} · up to ${moneyTidy(pendingGoalLink.max)} can be linked</div></div><button type="button" class="edit" aria-label="Remove the link" onclick="goalClearLink()">×</button></div>`;
+}
+function openGoalMoney(id, sign, draft){
+  const g = goalById(id); if(!g) return; pendingGoalId = g.id; pendingGoalSign = sign; if(!draft) pendingGoalLink = null; const d = draft || {};
+  openModal(sign > 0 ? 'Add money' : 'Take out', (g.icon || '🎯') + ' ' + g.name, `
+    <div class="field"><label for="gm-amt">Amount (₹)</label><input type="number" id="gm-amt" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 2000" value="${escapeAttr(d.amt == null ? '' : d.amt)}"></div>
+    <div class="field"><label for="gm-date">Date</label><input type="date" id="gm-date" value="${escapeAttr(d.date || todayStr())}"></div>
+    <div class="field"><label for="gm-note">Note (optional)</label><input type="text" id="gm-note" maxlength="60" placeholder="${sign > 0 ? 'e.g. from this month’s salary' : 'e.g. booked the flights'}" value="${escapeAttr(d.note || '')}"></div>
+    <div class="field"><label>Link to an entry you already logged (optional)</label>${goalLinkChipHtml()}<div class="helptext" style="margin:6px 0 0;">Linking only points at the entry. It never changes your Summary or balances.</div></div>
+    <div class="err" id="gm-err"></div>
+    <button type="button" class="save-btn" style="margin-top:0;" onclick="saveGoalMoney()">${sign > 0 ? 'Add' : 'Take out'}</button>
+    <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="openGoalDetail(${g.id})">Cancel</button>`);
+}
+function goalClearLink(){ const d = goalDraftCapture(); pendingGoalLink = null; openGoalMoney(pendingGoalId, pendingGoalSign, d); }
+function goalPickerKinds(){ return pendingGoalSign > 0 ? ['income', 'transfer', 'withdrawal', 'expense'] : ['expense', 'transfer', 'withdrawal']; }
+function openGoalLinkPicker(){
+  const g = goalById(pendingGoalId); if(!g) return; window.__goalDraft = goalDraftCapture();
+  const home = goalHomeKey(g); goalPicker = {kind: pendingGoalSign > 0 ? (home.startsWith('Bank:') ? 'transfer' : 'income') : 'expense', q: '', onlyHome: !!home};
+  openModal('Link an entry', (pendingGoalSign > 0 ? 'Add money to ' : 'Take out from ') + g.name, `
+    <div class="helptext" style="margin:0 0 8px;">Pick an entry you already logged. Adding money is usually an income, a transfer into the account, or a withdrawal. Taking out is usually the expense you paid.</div>
+    <div class="ae-view-seg" id="gl-tabs"></div>
+    ${home ? `<label style="display:flex;align-items:center;gap:8px;font-size:12px;margin:0 0 8px;"><input type="checkbox" id="gl-home" checked onchange="goalPickerHome(this.checked)"> Only entries involving ${escapeHtml(goalHomeLabel(home))}</label>` : ''}
+    <div class="helptext" id="gl-note" style="display:none;margin:0 0 8px;border-left:3px solid #FFB020;padding-left:10px;"></div>
+    <div class="search-box" style="margin-bottom:8px;"><input type="text" id="gl-q" placeholder="Search note, name or amount" autocomplete="off" oninput="goalPickerSearch()"></div>
+    <div id="gl-list"></div>
+    <button type="button" class="add-link-btn" style="margin-top:10px;" onclick="goalPickerBack()">Back</button>`);
+  renderGoalPicker();
+}
+function goalPickerKind(k){ goalPicker.kind = k; renderGoalPicker(); }
+function goalPickerSearch(){ goalPicker.q = (document.getElementById('gl-q') || {}).value || ''; renderGoalPicker(); }
+function goalPickerHome(on){ goalPicker.onlyHome = !!on; renderGoalPicker(); }
+function goalPickerBack(){ openGoalMoney(pendingGoalId, pendingGoalSign, window.__goalDraft || {}); }
+function renderGoalPicker(){
+  const g = goalById(pendingGoalId); if(!g) return;
+  const home = goalHomeKey(g), kinds = goalPickerKinds(), names = {income: 'Income', expense: 'Expense', transfer: 'Transfer', withdrawal: 'Withdrawal'};
+  const tabs = document.getElementById('gl-tabs'); if(tabs) tabs.innerHTML = kinds.map(k => `<button type="button" class="${goalPicker.kind === k ? 'on' : ''}" onclick="goalPickerKind('${k}')">${names[k]}</button>`).join('');
+  const note = document.getElementById('gl-note');
+  if(note){ const warn = pendingGoalSign > 0 && goalPicker.kind === 'expense'; note.style.display = warn ? 'block' : 'none'; note.textContent = warn ? 'Heads up: an expense counts as spending in your Summary. If you moved this money into savings, a transfer, income or withdrawal is usually the better entry to link.' : ''; }
+  const host = document.getElementById('gl-list'); if(!host) return;
+  const kind = goalPicker.kind, q = (goalPicker.q || '').toLowerCase().split(/\s+/).filter(Boolean), rows = [];
+  goalLinkList(kind).forEach((r, i) => {
+    if(!r || !(Number(r.amount) > 0)) return;
+    if(kind === 'expense' && r.category === 'Credit Card Bill Payment') return;
+    if(goalPicker.onlyHome && home && !goalRecTouchesHome(kind, r, home)) return;
+    const label = goalRecLabel(kind, r), sub = goalRecSub(kind, r), hay = (label + ' ' + sub + ' ' + r.amount).toLowerCase();
+    if(q.some(t => !hay.includes(t))) return;
+    rows.push({r, i, label, sub});
+  });
+  rows.sort((a, b) => b.r.ts - a.r.ts);
+  host.innerHTML = rows.length ? rows.slice(0, 40).map(({r, i, label, sub}) => {
+    const used = goalUsedOn(kind, r.id), free = spRound(Number(r.amount) - used), full = free <= 0.005;
+    return `<div class="list-row" style="${full ? 'opacity:.5;' : ''}" data-kind="${kind}" data-i="${i}" ${full ? '' : 'onclick="goalPickLink(this.dataset.kind, Number(this.dataset.i))"'}><div class="info"><div class="name">${escapeHtml(label)}</div><div class="sub">${formatDate(r.ts)}${sub ? ' • ' + escapeHtml(sub) : ''}${used > 0.005 ? ' • ' + (full ? 'fully used' : moneyTidy(free) + ' left') : ''}</div></div><div class="amt">${moneyTidy(r.amount)}</div></div>`;
+  }).join('') + (rows.length > 40 ? '<div class="helptext">Showing the 40 most recent. Type in the search box to narrow it down.</div>' : '')
+    : `<div class="empty-state" style="padding:18px 0;">Nothing matches.<br>${home && goalPicker.onlyHome ? 'Untick “Only entries involving…” or try another type.' : 'Try another type or search.'}</div>`;
+}
+function goalPickLink(kind, i){
+  const rec = goalLinkList(kind)[i]; if(!rec) return;
+  const id = goalRecId(kind, rec), free = spRound((Number(rec.amount) || 0) - goalUsedOn(kind, id)); if(free <= 0.005) return;
+  const d = window.__goalDraft || {}, label = goalRecLabel(kind, rec) + ' · ' + moneyTidy(rec.amount);
+  pendingGoalLink = {kind, id, label, ts: rec.ts, max: free};
+  const typed = parseFloat(d.amt), amt = (typed > 0 && typed <= free) ? typed : free;
+  persist(); // the entry may have just been given its id
+  openGoalMoney(pendingGoalId, pendingGoalSign, {amt, date: dateInputValue(rec.ts), note: d.note || goalRecLabel(kind, rec).slice(0, 60)});
+}
+function saveGoalMoney(){
+  const g = goalById(pendingGoalId); if(!g) return;
+  const err = document.getElementById('gm-err'), fail = m => { err.textContent = m; err.style.display = 'block'; };
+  const amt = parseFloat(document.getElementById('gm-amt').value), dateVal = document.getElementById('gm-date').value || todayStr(), note = document.getElementById('gm-note').value.trim();
+  if(!(amt > 0)) return fail('Enter an amount greater than zero.');
+  const before = goalSaved(g);
+  if(pendingGoalSign < 0 && amt > before + 0.005) return fail('This goal only has ' + moneyTidy(before) + ' saved.');
+  let link = null;
+  if(pendingGoalLink){
+    const rec = goalFindRec(pendingGoalLink); if(!rec) return fail('That entry is no longer there. Remove the link or pick another.');
+    const free = spRound((Number(rec.amount) || 0) - goalUsedOn(pendingGoalLink.kind, pendingGoalLink.id));
+    if(amt > free + 0.005) return fail('That entry has only ' + moneyTidy(free) + ' left to link.');
+    link = {kind: pendingGoalLink.kind, id: pendingGoalLink.id, label: pendingGoalLink.label, ts: pendingGoalLink.ts};
+  }
+  const entry = {ts: refundDateTs(dateVal), amount: spRound(pendingGoalSign * amt), note}; if(link) entry.link = link;
+  g.entries = (g.entries || []).concat([entry]); pendingGoalLink = null;
+  persist(); renderGoals(); renderGoalsHome(); try{ renderSettingsSummary(); }catch(e){}
+  openGoalDetail(g.id);
+  if(before < g.target - 0.005 && goalReached(g)) showToast('🎉 Goal reached', g.name);
+}
+function deleteGoalEntry(id, idx){
+  const g = goalById(id); if(!g || !g.entries[idx]) return;
+  const removed = g.entries.splice(idx, 1)[0]; persist(); renderGoals(); renderGoalsHome(); openGoalDetail(id);
+  showToast('Entry removed', moneyTidy(Math.abs(removed.amount)), () => { g.entries.push(removed); persist(); renderGoals(); renderGoalsHome(); openGoalDetail(id); hideToast(); });
+}
+function deleteGoal(id){
+  const g = goalById(id); if(!g) return;
+  if(!confirm('Delete “' + g.name + '”? Its saving history goes with it. Your account balances and entries are not affected.')) return;
+  const idx = goals.indexOf(g); goals.splice(idx, 1); persist(); closeModal(); renderGoals(); renderGoalsHome(); try{ renderSettingsSummary(); }catch(e){}
+  showToast('Goal deleted', g.name, () => { goals.splice(idx, 0, g); persist(); renderGoals(); renderGoalsHome(); try{ renderSettingsSummary(); }catch(e){} hideToast(); });
+}
+
 // ===================== Closing and reopening bank accounts and credit cards =====================
 // A closed account or card stays in the books (so every balance and report keeps adding up) but leaves every picker.
 function liveBanks(){ return bankAccounts.filter(a => !a.closed); }
@@ -4772,7 +5224,7 @@ function openCloseAccount(kind){
   const isBank = kind === 'bank', idx = isBank ? editingBankIndex : editingCardIndex; if(idx === null || idx === undefined) return;
   const acc = isBank ? bankAccounts[idx] : creditCards[idx], name = isBank ? acc.bankName : acc.cardName;
   const others = (isBank ? liveBanks() : liveCards()).filter(x => x.id !== acc.id), label = x => isBank ? x.bankName : x.cardName;
-  pendingClose = {kind, id: acc.id, settle: false, templates: false};
+  pendingClose = {kind, id: acc.id, settle: false, templates: false, goals: false};
   let body = '';
   if(isBank){
     const bal = spRound(bankAccountRemaining(acc.id));
@@ -4800,6 +5252,8 @@ function openCloseAccount(kind){
     body += `<div class="helptext" style="margin:8px 0;">${parts} use${(t.recurring.length + t.shortcuts.length) === 1 ? 's' : ''} this ${isBank ? 'account' : 'card'}. What should happen to ${(t.recurring.length + t.shortcuts.length) === 1 ? 'it' : 'them'}?</div>
       <div class="field"><select id="cl-move">${others.map(x => `<option value="${x.id}">Move to ${escapeHtml(label(x))}</option>`).join('')}<option value="pause">Pause the recurring items; shortcuts will ask for a new ${isBank ? 'account' : 'card'}</option></select></div>`;
   }
+  if(isBank){ const held = goalHeldIn('Bank:' + acc.id); if(held.total > 0.005){ pendingClose.goals = true;
+    body += `<div class="helptext" style="margin:8px 0;">Goals keep <b>${moneyTidy(held.total)}</b> in this account (${held.parts.map(p => escapeHtml(p.g.name)).join(', ')}). Where should that money be listed now?</div><div class="field"><select id="cl-goalhome">${others.map(a => `<option value="Bank:${a.id}">${escapeHtml(a.bankName)}</option>`).join('')}<option value="Cash">Cash</option><option value="">Leave it (the goals will show a warning)</option></select></div>`; } }
   openModal('Close ' + name, 'Your history stays; it just leaves the pickers', `${body}<div class="helptext" style="margin:8px 0;">You can reopen it any time from the Closed list.</div>
     <button type="button" class="save-btn" style="margin-top:0;" onclick="confirmCloseAccount()">Close ${isBank ? 'account' : 'card'}</button>
     <button type="button" class="add-link-btn" style="margin-top:8px;" onclick="closeModal()">Cancel</button>`);
@@ -4821,6 +5275,7 @@ function confirmCloseAccount(){
       } else adjustments.push({id: nextAdjustmentId++, type: 'bank', accountId: acc.id, label: acc.bankName, reason: 'Account closed', note: '', amount: -bal, ts: now});
     }
   }
+  if(p.goals){ const gh = document.getElementById('cl-goalhome').value; if(gh) goals.forEach(g => { if(goalHomeKey(g) === 'Bank:' + acc.id) g.home = gh; }); }
   const moved = p.templates ? applyTemplateMove(p.kind, acc.id, document.getElementById('cl-move').value) : 0;
   const wasDefault = !!acc.isDefault; acc.closed = true; acc.closedAt = now; delete acc.isDefault; ensureDefaultAccount(isBank ? 'bank' : 'card'); const nd = isBank ? defaultBank() : defaultCard();
   persist(); pendingClose = null; closeModal();
@@ -4883,7 +5338,7 @@ function openDefaultMethod(){
     ${opt('Cash', '', false)}${opt('Bank', liveBanks().length ? '' : 'add a bank account first', !liveBanks().length)}${opt('Credit Card', liveCards().length ? '' : 'add a credit card first', !liveCards().length)}
     <button type="button" class="add-link-btn" style="margin-top:10px;" onclick="closeModal()">Cancel</button>`);
 }
-function setDefaultPayMethod(m){ appDefaults = {method: m}; persist(); closeModal(); renderSettingsSummary(); showToast('Default payment method', payMethodLabel(m)); }
+function setDefaultPayMethod(m){ appDefaults = {method: m, chosen: true}; persist(); closeModal(); renderSettingsSummary(); showToast('Default payment method', payMethodLabel(m)); }
 
 // ===================== Bank charges & fees: which payment methods are allowed =====================
 // Charges that a bank or card issuer bills you can only be paid from the account or card that was billed, never from cash.
@@ -6093,6 +6548,7 @@ function quickAddFromTemplate(t, amount, opts){
   if(t.tagId != null && tagById(t.tagId)) rec.tagId = Number(t.tagId);
   if(t.method === 'Bank' && t.accountId != null){ rec.accountId = t.accountId; rec.accountLabel = t.accountLabel; }
   if(t.method === 'Credit Card' && t.cardId != null){ rec.cardId = t.cardId; rec.cardLabel = t.cardLabel; }
+  const goalEats = goalEatsFor(rec, null);
   expenses.unshift(rec);
   sortExpenses();
   const spike = applySpikeFlag(rec);
@@ -6103,7 +6559,7 @@ function quickAddFromTemplate(t, amount, opts){
   persist();
   renderHome();
   showToast(`Added ${opts.label || t.label} · ${fmtRupees(amount)}`,
-    `${describeTemplate(t)} · ${methodLabelShort(t)} · Today${budgetNote ? ' · ' + budgetNote : ''}${spike ? ' · ' + spikeText(rec, spike) : ''}`, () => undoQuickAdd(rec, opts.tplId));
+    `${describeTemplate(t)} · ${methodLabelShort(t)} · Today${budgetNote ? ' · ' + budgetNote : ''}${spike ? ' · ' + spikeText(rec, spike) : ''}${goalEats > 0.005 ? ' · ⚠ Uses ' + moneyTidy(goalEats) + ' saved for goals' : ''}`, () => undoQuickAdd(rec, opts.tplId));
 
   // A custom subcategory typed under "Others" still counts toward being offered as a real one.
   if(t.subCategory){
@@ -7716,7 +8172,7 @@ function renderHome(){
   const monthExpense = expenses
     .filter(e => e.category !== 'Credit Card Bill Payment' && e.ts >= monthStart && e.ts <= monthEnd)
     .reduce((s,e) => s + e.amount, 0) - refundsInRange(monthStart, monthEnd);
-  document.getElementById('home-total').textContent = bal$(bankRemaining() + cashRemaining()); syncHideBalancesUI(); renderProjection(); renderCashflow(); renderTripsHome(); renderBackupNudge(); renderRecap(); syncAppLockUI();
+  document.getElementById('home-total').textContent = bal$(bankRemaining() + cashRemaining()); syncHideBalancesUI(); renderProjection(); renderCashflow(); renderTripsHome(); renderGoalsHome(); renderChecklist(); renderBackupNudge(); renderRecap(); syncAppLockUI();
   // Each section is isolated: if one fails (say, odd saved data) the others — Due now included — still draw.
   [() => renderMonthCard(monthIncome, monthExpense), renderQuickAdd, renderBudgetsCard, renderDueCard].forEach(fn => {
     try { fn(); } catch(err) { console.error('Home section failed:', err); }
@@ -7940,6 +8396,7 @@ function aeOutsideRangeHint(terms){ // '' unless a search/filter is active, a da
 var AE_PAGE = 150, aeShown = 150, aeShownSig = '';
 function aeShowMore(){ aeShown += AE_PAGE; renderAllExpenses(); }
 function renderAllExpenses(){
+  paintAeView(); if(aeView === 'calendar'){ renderCalendarView(); return; } // the Calendar view of this screen
   refreshMonthRanges();
   const refundAction = document.getElementById("refund-independent-action"); if(refundAction) refundAction.style.display="inline-flex";
   // Pair each expense with its real index in the master array BEFORE filtering,
@@ -9080,6 +9537,7 @@ function renderSettingsSummary(){
     const act = recurring.filter(r => r.active).length, due = dueRecurring().length;
     recurringSub.textContent = recurring.length === 0 ? 'Nothing repeating yet' : `${act} active${due ? ' · ' + due + ' due' : ''}`;
   }
+  { const gs = document.getElementById('settings-goals-sub'); if(gs){ const act = goals.filter(g => !goalReached(g)), saved = goals.reduce((s, g) => s + goalSaved(g), 0); gs.textContent = goals.length === 0 ? 'Save towards something you want' : `${act.length} active · ${moneyTidy(saved)} saved`; } }
   const budgetsSub = document.getElementById('settings-budgets-sub');
   if(budgetsSub){
     const t = budgetTotals();
@@ -9291,6 +9749,7 @@ function saveTransferInternal(amount){
 
   const record = {amount, fromId: fromAcc.id, fromLabel: fromAcc.bankName, toId: toAcc.id, toLabel: toAcc.bankName, note, ts};
   if(editingIndex !== null && editingType === 'transfer'){
+    if(transfers[editingIndex] && transfers[editingIndex].id != null) record.id = transfers[editingIndex].id;
     transfers[editingIndex] = record;
   } else {
     transfers.unshift(record);
@@ -9362,6 +9821,8 @@ function selectWithdrawalMethod(m){
     if(!none) select.innerHTML = orderedCards().map(c => `<option value="${c.id}">${escapeAttr(c.cardName)} (${escapeAttr(c.bankName)})${defTag('card', c.id)}</option>`).join('');
   }
   refreshWithdrawalDest();
+
+  try{ refreshGoalHoldNote(); }catch(e){}
 }
 
 function openAddWithdrawal(){
@@ -9431,6 +9892,7 @@ function saveWithdrawalInternal(amount){
   record.linkId = (oldW && oldW.linkId) || newLinkId(); // ties any fee or interest expense to this withdrawal
 
   if(oldW){
+    if(oldW.id != null) record.id = oldW.id; // a goal may be linked to it
     withdrawals[editingIndex] = record;
   } else {
     withdrawals.unshift(record);
@@ -9560,7 +10022,7 @@ function saveBankAccount(){
     newAccountId = nextBankId++;
     bankAccounts.push({id: newAccountId, bankName, amount});
   }
-  if(defaultSwitch.bank) setDefaultAccount('bank', newAccountId); else ensureDefaultAccount('bank');
+  if(defaultSwitch.bank){ setDefaultAccount('bank', newAccountId); if(!defaultSwitchLocked.bank) appDefaults = Object.assign({}, appDefaults, {chosen: true}); } else ensureDefaultAccount('bank');
   persist();
   editingBankIndex = null;
 
@@ -9836,7 +10298,7 @@ function saveCreditCard(){
     newCardId = nextCardId++;
     creditCards.push({id: newCardId, cardName, bankName, limit});
   }
-  if(defaultSwitch.card) setDefaultAccount('card', newCardId); else ensureDefaultAccount('card');
+  if(defaultSwitch.card){ setDefaultAccount('card', newCardId); if(!defaultSwitchLocked.card) appDefaults = Object.assign({}, appDefaults, {chosen: true}); } else ensureDefaultAccount('card');
   persist();
   editingCardIndex = null;
 
