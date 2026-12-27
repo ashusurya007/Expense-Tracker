@@ -307,6 +307,23 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
   .pwa-card .save-btn{margin:0 0 12px;}
   .pwa-downloads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;}
   .pwa-downloads button{min-height:44px;padding:8px 4px;font:inherit;font-size:12px;font-weight:600;overflow-wrap:anywhere;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:10px;cursor:pointer;}
+  .milk-card{margin:10px 0;padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:16px;}
+  .milk-top,.milk-month{display:flex;align-items:center;justify-content:space-between;}
+  .milk-sub{font-size:13px;color:var(--text-muted);margin:4px 0;}
+  .milk-due{font-size:30px;font-weight:800;}
+  .milk-row{display:flex;gap:8px;margin-top:8px;}
+  .milk-row>*{flex:1;margin:0!important;}
+  .milk-alt,.milk-month button{min-height:44px;min-width:44px;font:inherit;font-weight:600;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:12px;cursor:pointer;}
+  .milk-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0;text-align:center;font-size:12px;}
+  .milk-cal button{min-height:46px;padding:2px 0;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;cursor:pointer;}
+  .milk-cal button small{display:block;font-size:9px;min-height:12px;}
+  .milk-cal button.got{background:var(--green);color:var(--on-accent);}
+  .milk-cal button.sel{outline:2px solid var(--text);}
+  .milk-cal button:disabled,.milk-month button:disabled{opacity:.35;cursor:default;}
+  .milk-two{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .milk-pay{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);}
+  .milk-pay small{display:block;color:var(--text-muted);}
+  .milk-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0;}
   .settings-link-row{
     display:flex;align-items:center;justify-content:space-between;background:var(--surface);
     border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:10px;cursor:pointer;
@@ -766,6 +783,7 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
     <div id="trips-home" style="display:none;"></div>
     <div id="goals-home" style="display:none;"></div>
     <div id="due-home"></div>
+    <div id="milk-home" class="milk-card" style="display:none;"></div>
     <div class="qa-head"><span>Quick add</span><button type="button" class="qa-link" onclick="openQuickManage('home')">Manage</button></div>
     <div class="qa-row" id="quick-add-row"></div>
     <div class="qa-head"><span>Budgets</span><button type="button" class="qa-link" id="budgets-home-link" onclick="openBudgets('home')">See all</button></div>
@@ -838,7 +856,7 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
 
     <div class="field" id="field-quicktype">
       <label for="qt-input">Quick type</label>
-      <div class="qt-bar" style="margin:0;"><input type="text" id="qt-input" placeholder="e.g. milk 60 cash · petrol 500 activa" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" onkeydown="if(event.key==='Enter'){event.preventDefault();quickTypeFill(this.value);}"><button type="button" onclick="quickTypeFill(document.getElementById('qt-input').value)" aria-label="Fill the form">↵</button></div>
+      <div class="qt-bar" style="margin:0;"><input type="text" id="qt-input" placeholder="e.g. milk 60 cash · petrol 500 bank" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" onkeydown="if(event.key==='Enter'){event.preventDefault();quickTypeFill(this.value);}"><button type="button" onclick="quickTypeFill(document.getElementById('qt-input').value)" aria-label="Fill the form">↵</button></div>
       <div class="helptext" id="qt-preview" style="margin:6px 0 0;"></div>
     </div>
 
@@ -1204,6 +1222,12 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
     </div>
   </div>
 
+  <!-- MILK DELIVERY -->
+  <div class="screen" id="screen-milk">
+    <div class="back-header"><button class="back-btn" onclick="goto('home')" aria-label="Back">←</button><h1 class="title" style="margin:0;">Milk delivery</h1></div>
+    <div id="milk-body"></div>
+  </div>
+
   <!-- SETTINGS -->
   <div class="screen" id="screen-settings">
     <h1 class="title">Settings</h1>
@@ -1213,6 +1237,8 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
       <div><div class="sl-title">Colour theme</div><div class="sl-sub" id="theme-setting-sub">Light mode</div></div>
       <button type="button" class="theme-switch" id="theme-switch" onclick="event.stopPropagation();toggleTheme()" aria-label="Switch colour theme"><span></span></button>
     </div>
+    <div class="field"><label for="lang-select">Language / भाषा</label>
+      <select id="lang-select" onchange="setLanguage(this.value)"><option value="en">English</option><option value="hi">हिन्दी</option></select></div>
 
     <h2 class="section" style="margin-top:4px;">Privacy</h2>
     <div class="settings-link-row" onclick="openAppLockSettings()">
@@ -1291,6 +1317,13 @@ window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); 
       <div>
         <div class="sl-title">Money lent / owed</div>
         <div class="sl-sub" id="settings-loans-sub">Nothing lent or borrowed yet</div>
+      </div>
+      <div class="sl-chevron">›</div>
+    </div>
+    <div class="settings-link-row" onclick="openMilk()">
+      <div>
+        <div class="sl-title">Milk delivery</div>
+        <div class="sl-sub">Record daily milk and pay the bill</div>
       </div>
       <div class="sl-chevron">›</div>
     </div>
@@ -2007,6 +2040,10 @@ const STATE_FIELDS = [
   valueField('customCategoryConfig', {normalize: raw => normalizeCustomCatConfig(raw), after: () => applyCustomCategories()}), // your own categories: added / hidden / retired / renamed
   mapField('promotedSubcategories'),                      // per-category custom subcategories promoted from repeated free text: {category: [sub, ...]}
   mapField('promotionDismissed'),                         // per-category normalized text the user said "No" to: {category: [text, ...]}
+  // ---- milk delivery ----
+  mapField('milkSettings'),                               // {name, price (paise per litre), ml (usual daily quantity)}
+  listField('milkDays'),                                  // {id, day: 'YYYY-MM-DD', ml, price}
+  listField('milkPays'),                                  // {id, expenseId, ts, upto, waived}
   // ---- recently deleted ----
   listField('trash',        {idf: 'tid'})                 // {tid, kind, record, index, deletedAt, group, relink}
 ];
@@ -4837,7 +4874,7 @@ function realExpenseCount(){ return expenses.filter(e => !e.sample).length; }
 function onboardingSteps(){
   const lockOn = !!(appLockConfig && appLockConfig.enabled && appLockConfig.pinHash);
   return [
-    {key: 'bank', title: 'Add your bank account', hint: 'Replace or edit the two example accounts', done: bankAccounts.some(a => !a.closed && !isSeedBank(a)), go: 'openBankAccounts()'},
+    {key: 'bank', title: 'Add your bank account', hint: 'Add the account you use most', done: bankAccounts.some(a => !a.closed && !isSeedBank(a)), go: 'openBankAccounts()'},
     {key: 'defaults', title: 'Pick your defaults', hint: 'How you usually pay, and your main bank and card', done: !!(appDefaults && (appDefaults.chosen || appDefaults.method !== 'Cash')), go: 'openDefaultMethod()'},
     {key: 'budget', title: 'Set a budget', hint: 'A monthly limit for a category you watch', done: Object.keys(budgets || {}).some(k => Number(budgets[k]) > 0), go: "openBudgets('home')"},
     {key: 'lock', title: 'Turn on app lock', hint: 'A 4-digit PIN keeps your money private', done: lockOn, go: 'openAppLockSettings()'}
@@ -8204,7 +8241,7 @@ function renderHome(){
     .reduce((s,e) => s + e.amount, 0) - refundsInRange(monthStart, monthEnd);
   document.getElementById('home-total').textContent = bal$(bankRemaining() + cashRemaining()); syncHideBalancesUI(); renderProjection(); renderCashflow(); renderTripsHome(); renderGoalsHome(); renderChecklist(); renderBackupNudge(); renderRecap(); syncAppLockUI();
   // Each section is isolated: if one fails (say, odd saved data) the others — Due now included — still draw.
-  [() => renderMonthCard(monthIncome, monthExpense), renderQuickAdd, renderBudgetsCard, renderDueCard].forEach(fn => {
+  [() => renderMonthCard(monthIncome, monthExpense), renderMilkHome, renderQuickAdd, renderBudgetsCard, renderDueCard].forEach(fn => {
     try { fn(); } catch(err) { console.error('Home section failed:', err); }
   });
 
@@ -10724,9 +10761,193 @@ renderTagsView(); populateAeTagFilter();
 renderSettingsSummary();
 renderSyncUI();
 window.__stateRaw = null;
+// ===== js/375-milk.js =====
+// Milk delivery: one record per day; paying the milkman logs the expense.
+// Money is kept in paise and quantity in millilitres. The amount owed is always worked out from the
+// records and the linked expenses, so editing or deleting a payment's expense corrects it by itself.
+var milkDay = null, milkMonth = null;
+function milkCfg(){ return {name: String(milkSettings.name || ''), price: Number(milkSettings.price) || 0, ml: Number(milkSettings.ml) || 0}; }
+function milkRec(day){ return milkDays.find(d => d.day === day); }
+function milkValue(d){ return Math.round((Number(d.ml) || 0) * (Number(d.price) || 0) / 1000); }
+function milkL(ml){ return (ml / 1000).toLocaleString('en-IN', {maximumFractionDigits: 3}) + ' L'; }
+function milkRs(paise){ return fmtRupees(paise / 100); }
+function milkExpense(p){ return expenses.find(e => String(e.id) === String(p.expenseId)); }
+function milkBill(){
+  let value = 0, ml = 0, paid = 0, waived = 0, last = null;
+  milkDays.forEach(d => { value += milkValue(d); });
+  milkPays.slice().sort((a, b) => a.ts - b.ts).forEach(p => {
+    const e = milkExpense(p); if(!e) return; // the expense was deleted, so this payment no longer counts
+    paid += Math.round((e.amount - linkedRefundTotal(e.id)) * 100); waived += Number(p.waived) || 0; last = p;
+  });
+  milkDays.forEach(d => { if(!last || d.day > last.upto) ml += Number(d.ml) || 0; });
+  return {due: value - paid - waived, ml, last};
+}
+function milkSave(day, ml, price){
+  const rec = {id: 'milk-' + day, day, ml, price};
+  const i = milkDays.findIndex(d => d.day === day);
+  if(i < 0) milkDays.push(rec); else milkDays[i] = rec;
+  persist(); renderMilk(); renderMilkHome();
+}
+function milkQuick(ml){
+  const c = milkCfg(); milkSave(todayStr(), ml, c.price);
+  showToast(ml ? `Milk recorded · ${milkL(ml)}` : 'Marked: no delivery', 'Today');
+}
+function renderMilkHome(){
+  const el = document.getElementById('milk-home'), c = milkCfg();
+  el.style.display = c.price ? '' : 'none';
+  if(!c.price) return;
+  const t = milkRec(todayStr()), b = milkBill();
+  el.innerHTML = `<div class="milk-top"><b>🥛 Milk</b><button type="button" class="qa-link" onclick="openMilk()">Open</button></div>
+    <div class="milk-sub">${b.due < 0 ? 'Advance ' + milkRs(-b.due) : 'To pay ' + milkRs(b.due)} · Today: ${t ? (t.ml ? milkL(t.ml) : 'no delivery') : 'not recorded'}</div>
+    ${t ? '' : `<div class="milk-row"><button type="button" class="save-btn" onclick="milkQuick(${c.ml})">Delivered ${milkL(c.ml)}</button><button type="button" class="milk-alt" onclick="milkQuick(0)">No delivery</button></div>`}`;
+}
+function openMilk(){
+  milkDay = todayStr(); milkMonth = milkDay.slice(0, 7);
+  goto('milk'); renderMilk();
+  if(!milkCfg().price) openMilkSettings();
+}
+function milkSelect(day){ milkDay = day; renderMilk(); }
+function milkShiftMonth(n){
+  const [y, m] = milkMonth.split('-').map(Number);
+  milkMonth = dateInputValue(new Date(y, m - 1 + n, 1).getTime()).slice(0, 7);
+  milkDay = milkMonth === todayStr().slice(0, 7) ? todayStr() : milkMonth + '-01';
+  renderMilk();
+}
+function renderMilk(){
+  const el = document.getElementById('milk-body'); if(!el) return;
+  const c = milkCfg(), b = milkBill(), today = todayStr(), sel = milkRec(milkDay);
+  const [y, m] = milkMonth.split('-').map(Number);
+  const inMonth = milkDays.filter(d => d.day.startsWith(milkMonth + '-'));
+  let cells = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span>${x}</span>`).join('') + '<span></span>'.repeat(new Date(y, m - 1, 1).getDay());
+  for(let n = 1; n <= new Date(y, m, 0).getDate(); n++){
+    const day = `${milkMonth}-${String(n).padStart(2, '0')}`, r = milkRec(day);
+    cells += `<button type="button" class="${day === milkDay ? 'sel ' : ''}${r && r.ml ? 'got' : ''}" ${day > today ? 'disabled' : ''} onclick="milkSelect('${day}')" aria-label="${day}">${n}<small>${r ? (r.ml ? milkL(r.ml) : '✕') : ''}</small></button>`;
+  }
+  const history = milkPays.filter(milkExpense).sort((x, z) => z.ts - x.ts).slice(0, 12).map(p =>
+    `<div class="milk-pay"><span>${formatDate(p.ts)}<small>up to ${formatDate(parseDateInput(p.upto).getTime())}${p.waived ? ' · ' + milkRs(p.waived) + ' waived' : ''}</small></span><b>${fmtRupees(milkExpense(p).amount)}</b></div>`).join('');
+  el.innerHTML = `
+    <div class="milk-card">
+      <div class="milk-sub">${escapeHtml(c.name || 'Milkman')} · ${milkRs(c.price)} per litre</div>
+      <div class="milk-due">${milkRs(Math.abs(b.due))}</div>
+      <div class="milk-sub">${b.due < 0 ? 'paid in advance' : 'to pay'} · ${milkL(b.ml)} ${b.last ? 'since the last payment' : 'recorded'}</div>
+      <button type="button" class="save-btn" onclick="openMilkPay()">Pay milkman</button>
+    </div>
+    <div class="milk-month"><button type="button" onclick="milkShiftMonth(-1)" aria-label="Previous month">‹</button>
+      <b>${new Date(y, m - 1, 1).toLocaleDateString('en-IN', {month: 'long', year: 'numeric'})}</b>
+      <button type="button" onclick="milkShiftMonth(1)" aria-label="Next month" ${milkMonth >= today.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+    <div class="milk-cal">${cells}</div>
+    <div class="milk-sub">This month: ${milkL(inMonth.reduce((s, d) => s + d.ml, 0))} · ${milkRs(inMonth.reduce((s, d) => s + milkValue(d), 0))}</div>
+    <div class="milk-card">
+      <b>${formatDate(parseDateInput(milkDay).getTime())}</b>
+      <div class="milk-sub">${sel ? (sel.ml ? 'Recorded: ' + milkL(sel.ml) : 'Marked as no delivery') : 'Not recorded'}</div>
+      <div class="milk-two">
+        <div class="field"><label for="milk-qty">Quantity (L)</label><input type="number" inputmode="decimal" id="milk-qty" min="0" step="0.25" value="${(sel && sel.ml ? sel.ml : c.ml) / 1000}"></div>
+        <div class="field"><label for="milk-price">Price per litre (₹)</label><input type="number" inputmode="decimal" id="milk-price" min="0" step="0.5" value="${(sel ? sel.price : c.price) / 100}"></div>
+      </div>
+      <button type="button" class="save-btn" onclick="milkSaveForm()">${sel ? 'Update day' : 'Save delivery'}</button>
+      <div class="milk-row"><button type="button" class="milk-alt" onclick="milkSave(milkDay, 0, milkCfg().price)">No delivery</button>
+      ${sel ? '<button type="button" class="milk-alt" onclick="milkClear()">Clear day</button>' : ''}</div>
+    </div>
+    ${history ? '<h2 class="section">Payments</h2>' + history : ''}
+    <button type="button" class="add-link-btn" onclick="openMilkSettings()">Milk settings</button>`;
+}
+function milkSaveForm(){
+  const ml = Math.round(parseFloat(document.getElementById('milk-qty').value) * 1000), price = Math.round(parseFloat(document.getElementById('milk-price').value) * 100);
+  if(!(ml > 0 && price > 0)){ alert('Enter a quantity and price greater than 0, or use “No delivery”.'); return; }
+  milkSave(milkDay, ml, price);
+}
+function milkClear(){ milkDays = milkDays.filter(d => d.day !== milkDay); persist(); renderMilk(); renderMilkHome(); }
+function openMilkSettings(){
+  const c = milkCfg();
+  openModal('Milk settings', 'Used for new entries. Earlier days keep their own price.', `
+    <div class="field"><label for="ms-name">Milkman’s name (optional)</label><input type="text" id="ms-name" value="${escapeAttr(c.name)}"></div>
+    <div class="field"><label for="ms-price">Price per litre (₹)</label><input type="number" inputmode="decimal" id="ms-price" value="${c.price ? c.price / 100 : ''}"></div>
+    <div class="field"><label for="ms-qty">Usual quantity per day (L)</label><input type="number" inputmode="decimal" id="ms-qty" value="${c.ml ? c.ml / 1000 : 1}"></div>
+    <div class="err" id="ms-err">Enter a price and quantity greater than 0.</div>
+    <button type="button" class="save-btn" onclick="saveMilkSettings()">Save</button>`);
+}
+function saveMilkSettings(){
+  const price = Math.round(parseFloat(document.getElementById('ms-price').value) * 100), ml = Math.round(parseFloat(document.getElementById('ms-qty').value) * 1000);
+  if(!(price > 0 && ml > 0)){ document.getElementById('ms-err').style.display = 'block'; return; }
+  milkSettings = {name: document.getElementById('ms-name').value.trim(), price, ml};
+  persist(); closeModal(); renderMilk(); renderMilkHome();
+}
+function openMilkPay(){
+  const due = milkBill().due;
+  openModal('Pay milkman', due > 0 ? `${milkRs(due)} to pay` : 'Nothing is due. Anything you pay now counts as an advance.', `
+    <div class="field"><label for="mp-amount">Amount paid (₹)</label><input type="number" inputmode="decimal" id="mp-amount" value="${due > 0 ? due / 100 : ''}"></div>
+    <div class="field"><label for="mp-date">Date</label><input type="date" id="mp-date" value="${todayStr()}" max="${todayStr()}"></div>
+    ${loanViaHtml('mp', 'Paid from', 'Cash')}
+    ${liveCards().length ? `<div class="field"><label for="mp-card">Or pay by credit card</label><select id="mp-card"><option value="">Not by card</option>${liveCards().map(k => `<option value="${k.id}">${escapeHtml(k.cardName)}</option>`).join('')}</select></div>` : ''}
+    <label class="milk-check"><input type="checkbox" id="mp-waive"> If I pay less, the rest is waived (not carried forward)</label>
+    <div class="err" id="mp-err">Enter an amount greater than 0 and a date that isn’t in the future.</div>
+    <button type="button" class="save-btn" onclick="saveMilkPay()">Pay and log expense</button>`);
+}
+function saveMilkPay(){
+  const paise = Math.round(parseFloat(document.getElementById('mp-amount').value) * 100), date = document.getElementById('mp-date').value;
+  const err = document.getElementById('mp-err');
+  if(!(paise > 0) || !date || date > todayStr()){ err.style.display = 'block'; return; }
+  const card = liveCards().find(k => String(k.id) === (document.getElementById('mp-card') || {}).value);
+  const via = card ? {method: 'Credit Card', cardId: card.id, cardLabel: `${card.cardName} (${card.bankName})`} : readLoanVia('mp');
+  if(via.error){ err.textContent = via.error; err.style.display = 'block'; return; }
+  const due = milkBill().due, ts = tsAtTimeNow(parseDateInput(date).getTime());
+  const rec = Object.assign({amount: paise / 100, category: 'Groceries', subCategory: 'Milk', subSubCategory: null,
+    note: 'Milk bill' + (milkCfg().name ? ' · ' + milkCfg().name : ''), color: getBreakdownColor('Groceries', 'Milk'), ts, createdAt: Date.now()}, via);
+  expenses.unshift(rec); sortExpenses();
+  persist(); // gives the new expense its id
+  const waived = document.getElementById('mp-waive').checked ? Math.max(0, due - paise) : 0;
+  milkPays.push({id: 'pay-' + Date.now(), expenseId: rec.id, ts, upto: date, waived});
+  persist(); closeModal(); renderMilk(); renderHome();
+  showToast(`Paid ${milkRs(paise)}`, 'Added to Groceries · Milk');
+}
+
+// ===== js/377-language.js =====
+function setLanguage(v){ try{ localStorage.setItem('expense_tracker_lang', v); }catch(e){} storageIdle().then(() => location.reload()); }
+(function hindi(){
+  let lang = 'en'; try{ lang = localStorage.getItem('expense_tracker_lang') || 'en'; }catch(e){}
+  document.getElementById('lang-select').value = lang;
+  if(lang !== 'hi') return;
+  const D = Object.fromEntries(`Expense Tracker=खर्च का हिसाब;Home=होम;Activity=लेन-देन;Summary=हिसाब;Settings=सेटिंग;Total in hand=कुल पैसे;Total In Hand=कुल पैसे;Bank=बैंक;Cash=कैश;Credit left=कार्ड लिमिट बाकी;Credit Card=क्रेडिट कार्ड;This month=इस महीने;This Month=इस महीने;This Week=इस हफ़्ते;All Time=शुरू से;Custom=अपनी तारीख;Earned=कमाया;Spent=खर्च;Overspent=ज़्यादा खर्च
+Milk=दूध;🥛 Milk=🥛 दूध;Open=खोलें;Quick add=झटपट जोड़ें;Manage=बदलें;↻ Repeat last=↻ पिछला दोहराएँ;+ New shortcut=+ नया शॉर्टकट;Budgets=बजट;See all=सब देखें;Month-end projection=महीने के आख़िर का अंदाज़ा
+Get set up=शुरुआत करें;Add your bank account=अपना बैंक खाता जोड़ें;Add the account you use most=जो खाता सबसे ज़्यादा चलता है;Pick your defaults=अपनी पसंद चुनें;Set a budget=बजट तय करें;Turn on app lock=ऐप लॉक लगाएँ
+Add Expense=खर्च जोड़ें;Add Income=कमाई जोड़ें;Expense=खर्च;Expenses=खर्चे;Income=कमाई;Withdrawal=पैसे निकाले;Withdrawals=निकासी;Transfers=ट्रांसफ़र;Quick type=झटपट लिखें;Amount (₹)=रकम (₹);Date=तारीख;Category=किस चीज़ पर;Sub-category=क्या लिया;Tag=टैग;Tag (optional)=टैग (ज़रूरी नहीं);No tag=कोई टैग नहीं;All tags=सभी टैग;Note (optional)=नोट (ज़रूरी नहीं);Paid via=पैसे कैसे दिए;Paid from=कहाँ से दिए;All=सभी;Split across categories=खर्च को हिस्सों में बाँटें;One payment divided into 2 or more categories=एक पेमेंट, दो या ज़्यादा चीज़ें;Save Expense=खर्च सेव करें;Save Income=कमाई सेव करें;Save=सेव करें;Cancel=रहने दें;Delete=हटाएँ;Edit=बदलें;Undo=वापस लें;Close=बंद करें
+Groceries=राशन;🛒 Groceries=🛒 राशन;Food & Dining=खाना-पीना;Transport=आना-जाना;Bills & Utilities=बिल;Shopping=ख़रीदारी;Health=सेहत;Insurance=बीमा;Entertainment=मनोरंजन;Education=पढ़ाई;Others=बाकी;Salary=तनख़्वाह;Weekly Vegetables=हफ़्ते की सब्ज़ी
+List=सूची;☰ List=☰ सूची;📅 Calendar=📅 कैलेंडर;+ Add Refund=+ रिफ़ंड जोड़ें;Refund History=पुराने रिफ़ंड;☑ Select=☑ चुनें;Overview=एक नज़र में;Trends=रुझान;Tags=टैग;Monthly dashboard=महीने का हिसाब;Actual spending=असल खर्च;Top categories=सबसे ज़्यादा खर्च;Top tags=खास टैग;Budget remaining=बचा हुआ बजट
+Appearance=रंग-रूप;Colour theme=ऐप का रंग;Dark mode=गहरा;Light mode=हल्का;Privacy=निजता;App Lock=ऐप लॉक;Accounts & Cards=खाते और कार्ड;Bank Accounts=बैंक खाते;Default payment method=आम तौर पर पैसे कैसे देते हैं;Credit Cards=क्रेडिट कार्ड;Quick Add=झटपट जोड़ें;Savings goals=बचत के लक्ष्य;Recurring=हर महीने वाले खर्च;Milk delivery=दूध का हिसाब;Record daily milk and pay the bill=रोज़ का दूध लिखें और पैसे दें;Cash starting balance=शुरू का कैश;Save Cash Balance=कैश सेव करें;Recently deleted=हाल में हटाए गए;Your Data=आपका डेटा;Share backup=बैकअप भेजें;Save backup file (.json)=बैकअप फ़ाइल सेव करें;Import data (.json)=बैकअप वापस लाएँ;Undo last import=पिछला इम्पोर्ट वापस लें;Reset all data=सारा डेटा मिटाएँ;Install Mobile App (PWA)=फ़ोन में ऐप लगाएँ;Install=लगाएँ;Installed=लग चुका है;Browser Mode=ब्राउज़र में
+Pay milkman=दूध वाले को पैसे दें;Update day=बदलाव सेव करें;Save delivery=दूध लिखें;No delivery=आज दूध नहीं आया;Clear day=एंट्री हटाएँ;Quantity (L)=कितना दूध (लीटर);Price per litre (₹)=एक लीटर का दाम (₹);Milk settings=दूध की सेटिंग;Not recorded=अभी लिखा नहीं;Marked as no delivery=दूध नहीं आया;Payments=पिछले पेमेंट;Milkman’s name (optional)=दूध वाले का नाम (ज़रूरी नहीं);Usual quantity per day (L)=रोज़ कितना दूध (लीटर);Pay and log expense=पैसे दें और खर्च लिखें;Amount paid (₹)=कितने पैसे दिए (₹)
+Enter a price and quantity greater than 0.=दाम और दूध 0 से ज़्यादा लिखें।;Enter a quantity and price greater than 0, or use “No delivery”.=दूध और दाम लिखें, या “आज दूध नहीं आया” दबाएँ।;Enter an amount greater than 0 and a date that isn’t in the future.=सही रकम और आज तक की तारीख लिखें।;There is no import to undo.=वापस लेने के लिए कुछ नहीं है।;Your earlier data is back.=आपका पुराना डेटा वापस आ गया।;Enter an amount=रकम लिखें;Enter a valid amount=सही रकम लिखें`.split(/[;\n]/).map(x => x.split('=')));
+  Object.assign(D, Object.fromEntries(`Groceries=राशन;Weekly Vegetables=हफ़्ते की सब्ज़ी;Milk=दूध;Dahi=दही;Non-Veg Food=नॉन-वेज;Water Bottle=पानी की बोतल;Jio Mart=जियो मार्ट;Big Basket=बिग बास्केट;Dmart=डीमार्ट;Online Shopping=ऑनलाइन ख़रीदारी;Flipkart=फ़्लिपकार्ट;Amazon=अमेज़न;Myntra=मिंत्रा;Meesho=मीशो;Medical / Health=दवा-इलाज;Doctor Visit=डॉक्टर की फ़ीस;Doctor Visits=डॉक्टर की फ़ीस;Medicines=दवाइयाँ;Lab Tests=जाँच;Tests & Diagnostics=जाँच;Hospital=अस्पताल;Entertainment & Subscriptions=मनोरंजन और सब्सक्रिप्शन;Netflix=नेटफ़्लिक्स;Prime Video=प्राइम वीडियो;Spotify=स्पॉटिफ़ाई;Movies / Outing=फ़िल्म / घूमना;Food & Dining=खाना-पीना;Snacks=नाश्ता;Coffee & Tea=चाय-कॉफ़ी;Ordering & Delivery=बाहर से मँगाया खाना;Restaurants=होटल में खाना;Swiggy=स्विगी;Zomato=ज़ोमैटो;Cafe=कैफ़े;Bills & Utilities=बिल;Electricity=बिजली;Water=पानी;Gas=गैस;Internet=इंटरनेट;Mobile Recharge=मोबाइल रिचार्ज;DTH / Cable=डीटीएच / केबल;Education=पढ़ाई;Courses & Tuition=कोर्स और ट्यूशन;Books=किताबें;Stationery=कॉपी-पेन;Exam Fees=परीक्षा फ़ीस;School / College Fees=स्कूल / कॉलेज फ़ीस;Online Course=ऑनलाइन कोर्स;Mobile & Internet Recharge=मोबाइल और इंटरनेट रिचार्ज;Internet / Broadband=इंटरनेट / ब्रॉडबैंड;EMI / Loan Payment=किस्त / लोन;Home Loan=घर का लोन;Car Loan=गाड़ी का लोन;Personal Loan=पर्सनल लोन;Insurance=बीमा;Life Insurance=जीवन बीमा;Health Insurance=सेहत बीमा;Vehicle Insurance=गाड़ी का बीमा;Investments=निवेश;SIP / Mutual Fund=एसआईपी / म्यूचुअल फ़ंड;Stocks=शेयर;Fixed Deposit=एफ़डी;Salon & Personal Care=सैलून और साज-सँवार;Haircut & Salon=बाल कटाई और सैलून;Cosmetics & Makeup=मेकअप का सामान;Clothing & Accessories=कपड़े और सामान;Everyday Clothing=रोज़ के कपड़े;Footwear=जूते-चप्पल;Bags & Wallets=बैग और पर्स;Watches & Jewellery=घड़ी और गहने;Tailoring & Alterations=सिलाई;Laundry & Dry Cleaning=धुलाई और इस्त्री;Gifts & Donations=तोहफ़े और दान;Birthday & Celebration Gifts=जन्मदिन के तोहफ़े;Wedding Gifts=शादी के तोहफ़े;Charity & Donations=दान;Festivals & Special Occasions=त्योहार और खास मौके;Spouse=जीवनसाथी;Pets=पालतू जानवर;Pet Food=जानवर का खाना;Veterinary Care=जानवर का इलाज;Grooming & Supplies=जानवर की देखभाल;Transport=आना-जाना;Fuel=पेट्रोल-डीज़ल;Parking=पार्किंग;Tolls=टोल;Vehicle Servicing=गाड़ी की सर्विस;Public Transport=बस-ट्रेन;Taxi & Ride-hailing=टैक्सी / ऑटो;Health=सेहत;Dental Care=दाँतों का इलाज;Eye Care=आँखों का इलाज;Household=घर का खर्च;Repairs=मरम्मत;Furniture=फ़र्नीचर;Appliances=बिजली का सामान;Household Help=कामवाली / मदद;Rent=किराया;Travel=सफ़र;Hotels & Accommodation=होटल और ठहरना;Flights=हवाई टिकट;Local Transport=वहाँ आना-जाना;Travel Insurance=सफ़र बीमा;Bank Charges & Fees=बैंक के चार्ज;Cash-advance / ATM fee=एटीएम / कैश निकालने की फ़ीस;Card interest / finance charge=कार्ड का ब्याज;Card late payment fee=कार्ड लेट फ़ीस;Annual / account & card fee=सालाना फ़ीस;Others=बाकी;Gift / Received from Someone=तोहफ़ा / किसी से मिले;Bank Transfer=बैंक ट्रांसफ़र;Interest / Dividend=ब्याज / डिविडेंड;Refund=रिफ़ंड;Business Income=धंधे की कमाई;Credit Card Bill Payment=क्रेडिट कार्ड का बिल भरना;No open credit cards — add one in Settings=कोई कार्ड नहीं — सेटिंग में जोड़ें;No open bank accounts — add one in Settings=कोई बैंक खाता नहीं — सेटिंग में जोड़ें`.split(';').map(x => x.split('='))));
+  const R = [[/^To pay (\S+) · Today: (.*)$/, (m, a, b) => `देना है ${a} · आज: ${tr(b)}`], [/^Delivered (.*) L$/, 'आज $1 लीटर आया'], [/^not recorded$/, 'अभी लिखा नहीं'], [/^no delivery$/, 'दूध नहीं आया'],
+    [/^Recorded: (.*) L$/, 'लिखा है: $1 लीटर'], [/^to pay · (.*) L (recorded|since the last payment)$/, 'देने हैं · $1 लीटर दूध आया'], [/^(.*) · (₹\S+) per litre$/, '$1 · $2 लीटर'], [/^This month: (.*) L · (.*)$/, 'इस महीने: $1 लीटर · $2'], [/^(₹\S+) to pay$/, '$1 देने हैं'], [/^(.*) of what you earned$/, 'कमाई का $1 खर्च']];
+  function tr(t){ if(Object.hasOwn(D, t)) return D[t];
+    const icon = t.match(/^([^\p{L}\p{N}₹+\-(]+\s)(.+)$/u); if(icon && Object.hasOwn(D, icon[2])) return icon[1] + D[icon[2]];
+    const parts = t.split(/(\s+[›>•·→]\s+)/); if(parts.length > 1) return parts.map(x => !mine.has(x) && Object.hasOwn(D, x) ? D[x] : x).join('');
+    for(const [p, to] of R) if(p.test(t)) return t.replace(p, to); return t; }
+  let mine = new Set();
+  const collect = () => { mine = new Set([...expenses.map(e => e.note), ...tags.map(x => x.name), ...bankAccounts.map(x => x.bankName), ...creditCards.map(x => x.cardName), milkSettings.name].filter(Boolean)); };
+  function text(n){
+    const el = n.parentElement, t = n.nodeValue.trim().replace(/\s+/g, ' ');
+    if(!t || !el || el.closest('script,style,textarea,#lang-select') || mine.has(t)) return;
+    const out = tr(t); if(out === t) return;
+    if(el.tagName === 'OPTION' && !el.hasAttribute('value')) el.setAttribute('value', el.value); // saved value stays English
+    n.nodeValue = n.nodeValue.replace(n.nodeValue.trim(), () => out);
+  }
+  function walk(root){
+    if(root.nodeType === 3) return text(root);
+    if(root.nodeType !== 1) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while((n = w.nextNode())) text(n);
+    [root, ...root.querySelectorAll('[placeholder]')].forEach(e => { const p = e.getAttribute('placeholder'); if(p && /^e\.g\. /.test(p)) e.setAttribute('placeholder', p.replace('e.g. ', 'जैसे: ')); });
+  }
+  const a = window.alert.bind(window), c = window.confirm.bind(window);
+  window.alert = m => a(tr(String(m))); window.confirm = m => c(tr(String(m)));
+  document.documentElement.lang = 'hi'; collect(); walk(document.body);
+  new MutationObserver(list => { collect(); list.forEach(m => m.type === 'characterData' ? text(m.target) : m.addedNodes.forEach(walk)); })
+    .observe(document.body, {subtree: true, childList: true, characterData: true});
+})();
+
 // ===== js/380-pwa.js =====
 // Installing, updating and the "new version" prompt (sw.js is generated below and downloaded from Settings)
-const APP_BUILD = 'pwa-20261227'; // change on every release: it names the service worker cache
+const APP_BUILD = 'hindi-20261227b'; // change on every release: it names the service worker cache
 function showUpdateBanner(){
   if(document.getElementById('update-banner')) return;
   const b = document.createElement('div'); b.id = 'update-banner'; b.setAttribute('role', 'status');
